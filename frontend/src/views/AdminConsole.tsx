@@ -44,8 +44,6 @@ import { PlayerHeroCard } from '../components/PlayerHeroCard';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
 
-const MASTER_AUCTIONEER_KEY = 'AUCTIONEER2026';
-
 export const AdminConsole: React.FC = () => {
   const {
     snapshot,
@@ -71,6 +69,7 @@ export const AdminConsole: React.FC = () => {
   });
   const [passcode, setPasscode] = useState<string>('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isVerifyingAuth, setIsVerifyingAuth] = useState<boolean>(false);
 
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
@@ -141,15 +140,40 @@ export const AdminConsole: React.FC = () => {
   }>({});
   const [savedTeamId, setSavedTeamId] = useState<string | null>(null);
 
-  const handleLogin = (e?: React.FormEvent) => {
+  const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (passcode.trim().toUpperCase() === MASTER_AUCTIONEER_KEY || passcode.trim() === 'admin') {
-      sessionStorage.setItem('auctioneer_authenticated', 'true');
-      setIsAuthenticated(true);
-      setIsAdmin(true);
-      setAuthError(null);
-    } else {
-      setAuthError('Invalid Auctioneer Passcode. Please enter the authorized master key.');
+    if (!passcode.trim()) {
+      setAuthError('Please enter the authorized master key.');
+      return;
+    }
+
+    setIsVerifyingAuth(true);
+    setAuthError(null);
+
+    try {
+      const apiBase =
+        window.location.port === '5173'
+          ? `${window.location.protocol}//${window.location.hostname}:4000`
+          : '';
+      const response = await fetch(`${apiBase}/api/admin/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: passcode.trim() }),
+      });
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        sessionStorage.setItem('auctioneer_authenticated', 'true');
+        setIsAuthenticated(true);
+        setIsAdmin(true);
+        setAuthError(null);
+      } else {
+        setAuthError(data.message || 'Invalid Auctioneer Passcode. Please enter the authorized master key.');
+      }
+    } catch {
+      setAuthError('Unable to verify passcode. Please check server connection and try again.');
+    } finally {
+      setIsVerifyingAuth(false);
     }
   };
 
@@ -220,29 +244,12 @@ export const AdminConsole: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2"
+              disabled={isVerifyingAuth}
+              className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Gavel className="w-4 h-4 fill-slate-950" />
-              <span>Verify & Access Console</span>
+              <span>{isVerifyingAuth ? 'Verifying...' : 'Verify & Access Console'}</span>
             </button>
-
-            {/* Quick One-Click Demo Key Helper */}
-            <div className="mt-4 pt-4 border-t border-slate-800 text-center">
-              <p className="text-[11px] text-slate-500 mb-2">Tournament Demo Credentials:</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setPasscode(MASTER_AUCTIONEER_KEY);
-                  setAuthError(null);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-mono font-bold transition-all hover:border-amber-500/50"
-              >
-                <span>Key: {MASTER_AUCTIONEER_KEY}</span>
-                <span className="text-[9px] uppercase px-1 py-0.2 bg-amber-500/20 rounded text-amber-300 font-sans">
-                  Click to Auto-Fill
-                </span>
-              </button>
-            </div>
           </form>
         </div>
       </div>

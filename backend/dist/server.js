@@ -45,6 +45,18 @@ stateMachine.subscribe((snapshot) => {
     io.emit('hammer:tick', { phase, message, timestamp: Date.now() });
 });
 // REST Diagnostic & Status APIs
+app.post('/api/admin/verify', (req, res) => {
+    const { passcode } = req.body || {};
+    const expectedKey = (process.env.ADMIN_PASSCODE || 'AUCTIONEER2026').trim();
+    const provided = typeof passcode === 'string' ? passcode.trim() : '';
+    if (provided && provided === expectedKey) {
+        return res.json({ success: true });
+    }
+    return res.status(401).json({
+        success: false,
+        message: 'Invalid Auctioneer Passcode. Please enter the authorized master key.',
+    });
+});
 app.get('/api/snapshot', (_req, res) => {
     res.json(stateMachine.getSnapshot());
 });
