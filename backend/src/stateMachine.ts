@@ -418,10 +418,18 @@ export class AuctionStateMachine {
     }
   }
 
-  // Action 8: Auctioneer edits player name, role, basePrice, country, villageName
+  // Action 8: Auctioneer edits player name, role, basePrice, country, villageName, tournament
   public updatePlayerDetails(
     playerId: string,
-    updates: { name?: string; role?: any; basePrice?: number; country?: string; villageName?: string }
+    updates: {
+      name?: string;
+      role?: any;
+      basePrice?: number;
+      country?: string;
+      villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
+    }
   ): { success: boolean; message: string; player?: Player } {
     const player = this.db.getPlayer(playerId);
     if (!player) {
@@ -436,6 +444,12 @@ export class AuctionStateMachine {
       const trimmed = updates.villageName.trim();
       partial.villageName = trimmed || undefined;
       if (trimmed) partial.city = trimmed;
+    }
+    if (updates.tournamentId !== undefined) {
+      partial.tournamentId = updates.tournamentId.trim() || undefined;
+    }
+    if (updates.tournamentName !== undefined) {
+      partial.tournamentName = updates.tournamentName.trim() || undefined;
     }
     if (updates.basePrice !== undefined && updates.basePrice > 0) partial.basePrice = updates.basePrice;
 
@@ -453,6 +467,8 @@ export class AuctionStateMachine {
       email?: string;
       city?: string;
       villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
       role: any;
       country?: string;
       isOverseas?: boolean;

@@ -679,5 +679,31 @@
       }
     ],
     "createdAt": 1793545289052
+  },
+  {
+    "id": "rajhans-cup-2027-male",
+    "name": "Rajhans Cup 2027 - Male",
+    "season": "2027",
+    "category": "Male",
+    "format": "LEAGUE",
+    "totalOvers": 10,
+    "maxOversPerBowler": 2,
+    "ballType": "TENNIS_HARD",
+    "teams": [],
+    "fixtures": [],
+    "createdAt": 1797170400000
+  },
+  {
+    "id": "rajhans-cup-2027-female",
+    "name": "Rajhans Cup 2027 - Female",
+    "season": "2027",
+    "category": "Female",
+    "format": "LEAGUE",
+    "totalOvers": 10,
+    "maxOversPerBowler": 2,
+    "ballType": "TENNIS_HARD",
+    "teams": [],
+    "fixtures": [],
+    "createdAt": 1797170401000
   }
 ]

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, Plane, Award, BarChart3, TrendingUp, ShieldAlert, MapPin } from 'lucide-react';
+import { Globe, Plane, Award, BarChart3, TrendingUp, ShieldAlert, MapPin, Trophy } from 'lucide-react';
 import { Player, Team } from '../types';
 import { useAuction } from '../context/AuctionContext';
 
@@ -87,6 +87,12 @@ export const PlayerHeroCard: React.FC<PlayerHeroCardProps> = ({
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800/80 border border-slate-700 text-slate-400">
               Lot #{player.orderIndex}
             </span>
+            {player.tournamentName && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/10 border border-sky-500/30 text-sky-300 flex items-center gap-1">
+                <Trophy className="w-3 h-3 text-sky-400" />
+                {player.tournamentName}
+              </span>
+            )}
           </div>
 
           <h2 className="font-display font-extrabold text-2xl md:text-4xl text-white tracking-wide">

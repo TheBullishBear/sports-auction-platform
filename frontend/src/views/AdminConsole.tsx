@@ -39,6 +39,7 @@ import {
   Radio,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
+import { useCricket } from '../context/CricketContext';
 import { Player, Team } from '../types';
 import { PlayerHeroCard } from '../components/PlayerHeroCard';
 import { CountdownTimer } from '../components/CountdownTimer';
@@ -64,6 +65,7 @@ export const AdminConsole: React.FC = () => {
     formatCurrency,
     setIsAdmin,
   } = useAuction();
+  const { tournaments } = useCricket();
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return sessionStorage.getItem('auctioneer_authenticated') === 'true';
@@ -119,6 +121,7 @@ export const AdminConsole: React.FC = () => {
   const [playerSearchQuery, setPlayerSearchQuery] = useState<string>('');
   const [playerRoleFilter, setPlayerRoleFilter] = useState<string>('ALL');
   const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'UPCOMING' | 'SOLD' | 'UNSOLD'>('ALL');
+  const [playerTournamentFilter, setPlayerTournamentFilter] = useState<string>('ALL');
   const [playerViewMode, setPlayerViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
@@ -148,6 +151,7 @@ export const AdminConsole: React.FC = () => {
   const [playerRole, setPlayerRole] = useState<string>('Batter');
   const [playerCountry, setPlayerCountry] = useState<string>('');
   const [playerVillageName, setPlayerVillageName] = useState<string>('');
+  const [playerTournamentId, setPlayerTournamentId] = useState<string>('');
   const [playerBasePrice, setPlayerBasePrice] = useState<number>(20000000);
 
   // Edit Teams Form
@@ -414,17 +418,21 @@ export const AdminConsole: React.FC = () => {
     setPlayerRole(p.role);
     setPlayerCountry(p.country);
     setPlayerVillageName(p.villageName || p.city || '');
+    setPlayerTournamentId(p.tournamentId || '');
     setPlayerBasePrice(p.basePrice);
   };
 
   const handleSavePlayer = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!editingPlayer || !playerName.trim()) return;
+    const selectedTourn = tournaments.find((t) => t.id === playerTournamentId);
     const res = await updatePlayer(editingPlayer.id, {
       name: playerName.trim(),
       role: playerRole,
       country: playerCountry.trim(),
       villageName: playerVillageName.trim(),
+      tournamentId: playerTournamentId,
+      tournamentName: selectedTourn?.name || '',
       basePrice: Number(playerBasePrice),
     });
     showFeedback(res.message);
@@ -545,6 +553,9 @@ export const AdminConsole: React.FC = () => {
       if (playerStatusFilter === 'UPCOMING' && p.status !== 'UPCOMING') return false;
       if (playerStatusFilter === 'SOLD' && p.status !== 'SOLD') return false;
       if (playerStatusFilter === 'UNSOLD' && p.status !== 'UNSOLD') return false;
+    }
+    if (playerTournamentFilter !== 'ALL') {
+      if (p.tournamentId !== playerTournamentFilter) return false;
     }
     return true;
   });
@@ -1179,6 +1190,25 @@ export const AdminConsole: React.FC = () => {
                 </button>
               ))}
             </div>
+
+            {/* Tournament Filter */}
+            {tournaments.length > 0 && (
+              <div className="pl-2 border-l border-slate-800">
+                <select
+                  value={playerTournamentFilter}
+                  onChange={(e) => setPlayerTournamentFilter(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-amber-300 text-[11px] font-bold focus:outline-none focus:border-amber-400"
+                  title="Filter auction pool by tournament"
+                >
+                  <option value="ALL">All Tournaments</option>
+                  {tournaments.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1188,12 +1218,13 @@ export const AdminConsole: React.FC = () => {
             Showing <strong className="text-white">{filteredPlayers.length}</strong> of{' '}
             {playersQueue.length} players
           </span>
-          {(playerSearchQuery || playerRoleFilter !== 'ALL' || playerStatusFilter !== 'ALL') && (
+          {(playerSearchQuery || playerRoleFilter !== 'ALL' || playerStatusFilter !== 'ALL' || playerTournamentFilter !== 'ALL') && (
             <button
               onClick={() => {
                 setPlayerSearchQuery('');
                 setPlayerRoleFilter('ALL');
                 setPlayerStatusFilter('ALL');
+                setPlayerTournamentFilter('ALL');
               }}
               className="text-amber-400 hover:underline font-semibold"
             >
@@ -1273,7 +1304,10 @@ export const AdminConsole: React.FC = () => {
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                            <div className="flex items-center flex-wrap gap-2 text-[10px] text-slate-400">
+                              {p.tournamentName && (
+                                <span className="text-sky-300 font-bold">🏆 {p.tournamentName}</span>
+                              )}
                               {(p.villageName || p.city) && (
                                 <span className="text-amber-300 font-semibold">📍 {p.villageName || p.city}</span>
                               )}
@@ -1401,6 +1435,11 @@ export const AdminConsole: React.FC = () => {
                       {(p.villageName || p.city) && (
                         <div className="text-[9px] text-amber-300 font-semibold truncate mt-0.5">
                           📍 {p.villageName || p.city}
+                        </div>
+                      )}
+                      {p.tournamentName && (
+                        <div className="text-[9px] text-sky-300 font-bold truncate mt-0.5">
+                          🏆 {p.tournamentName}
                         </div>
                       )}
                       {p.contactNumber && (
@@ -2015,6 +2054,27 @@ export const AdminConsole: React.FC = () => {
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
                 />
               </div>
+
+              {/* Tournament */}
+              {tournaments.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Tournament
+                  </label>
+                  <select
+                    value={playerTournamentId}
+                    onChange={(e) => setPlayerTournamentId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
+                  >
+                    <option value="">Unassigned / General Pool</option>
+                    {tournaments.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Category / Role */}
               <div>

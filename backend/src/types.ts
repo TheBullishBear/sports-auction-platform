@@ -32,6 +32,8 @@ export interface Player {
   email?: string;
   city?: string;
   villageName?: string;
+  tournamentId?: string;
+  tournamentName?: string;
   country: string;
   role: PlayerRole;
   isOverseas: boolean;

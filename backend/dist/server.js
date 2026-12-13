@@ -75,8 +75,10 @@ app.get('/api/snapshot', (_req, res) => {
 app.get('/api/teams', (_req, res) => {
     res.json(db.getAllTeams());
 });
-app.get('/api/players', (_req, res) => {
-    res.json(db.getAllPlayers());
+app.get('/api/players', (req, res) => {
+    const tournamentId = typeof req.query.tournamentId === 'string' ? req.query.tournamentId.trim() : '';
+    const all = db.getAllPlayers();
+    res.json(tournamentId ? all.filter((p) => p.tournamentId === tournamentId) : all);
 });
 app.get('/api/ledger', (_req, res) => {
     res.json(db.getLedger());
@@ -140,7 +142,15 @@ app.get('/api/cricket/tournaments/:id', (req, res) => {
 });
 app.post('/api/cricket/tournaments', (req, res) => {
     const t = cricketDb.createTournament(req.body);
+    io.emit('tournaments:update');
     res.json(t);
+});
+app.delete('/api/cricket/tournaments/:id', (req, res) => {
+    const deleted = cricketDb.deleteTournament(req.params.id);
+    if (deleted) {
+        io.emit('tournaments:update');
+    }
+    res.json({ success: deleted });
 });
 app.get('/api/cricket/tournaments/:id/standings', (req, res) => {
     const standings = cricketDb.getTournamentStandings(req.params.id);

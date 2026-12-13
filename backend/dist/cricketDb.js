@@ -89,7 +89,57 @@ class CricketDatabaseManager {
         else {
             await this.pgStore.syncCricketNow(Array.from(this.tournaments.values()), Array.from(this.matches.values()));
         }
+        // One-time seed of Rajhans Cup 2027 (Male & Female) tournaments if not yet applied
+        const rajhansSeeded = await this.pgStore.getMeta('rajhans_2027_seeded');
+        if (rajhansSeeded !== 'true') {
+            const added = this.ensureRajhans2027Tournaments(false);
+            if (added) {
+                await this.pgStore.syncCricketNow(Array.from(this.tournaments.values()), Array.from(this.matches.values()));
+            }
+            await this.pgStore.setMeta('rajhans_2027_seeded', 'true');
+        }
         console.log(`🏏 Hydrated Cricket DB from PostgreSQL: ${this.tournaments.size} tournaments, ${this.matches.size} matches.`);
+    }
+    ensureRajhans2027Tournaments(persist = true) {
+        const defaults = [
+            {
+                id: 'rajhans-cup-2027-male',
+                name: 'Rajhans Cup 2027 - Male',
+                season: '2027',
+                category: 'Male',
+                format: 'LEAGUE',
+                totalOvers: 10,
+                maxOversPerBowler: 2,
+                ballType: 'TENNIS_HARD',
+                teams: [],
+                fixtures: [],
+                createdAt: 1797170400000,
+            },
+            {
+                id: 'rajhans-cup-2027-female',
+                name: 'Rajhans Cup 2027 - Female',
+                season: '2027',
+                category: 'Female',
+                format: 'LEAGUE',
+                totalOvers: 10,
+                maxOversPerBowler: 2,
+                ballType: 'TENNIS_HARD',
+                teams: [],
+                fixtures: [],
+                createdAt: 1797170401000,
+            },
+        ];
+        let changed = false;
+        for (const t of defaults) {
+            if (!this.tournaments.has(t.id)) {
+                this.tournaments.set(t.id, t);
+                changed = true;
+            }
+        }
+        if (changed && persist) {
+            this.saveToDisk();
+        }
+        return changed;
     }
     seedDemoData() {
         const team1 = {
@@ -310,6 +360,7 @@ class CricketDatabaseManager {
         this.matches.set(match1.id, match1);
         this.matches.set(match2.id, match2);
         this.matches.set(match3.id, match3);
+        this.ensureRajhans2027Tournaments(false);
         this.saveToDisk();
     }
     getAllTournaments() {
@@ -320,9 +371,22 @@ class CricketDatabaseManager {
     }
     createTournament(t) {
         this.tournaments.set(t.id, t);
-        t.fixtures.forEach((f) => this.matches.set(f.id, f));
+        (t.fixtures || []).forEach((f) => this.matches.set(f.id, f));
         this.saveToDisk();
         return t;
+    }
+    deleteTournament(id) {
+        const existing = this.tournaments.get(id);
+        if (!existing)
+            return false;
+        for (const [mId, m] of this.matches.entries()) {
+            if (m.tournamentId === id) {
+                this.matches.delete(mId);
+            }
+        }
+        this.tournaments.delete(id);
+        this.saveToDisk();
+        return true;
     }
     getMatch(id) {
         return this.matches.get(id);

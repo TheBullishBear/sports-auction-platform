@@ -218,6 +218,8 @@ export class DatabaseManager {
     email?: string;
     city?: string;
     villageName?: string;
+    tournamentId?: string;
+    tournamentName?: string;
     role: any;
     country?: string;
     isOverseas?: boolean;
@@ -237,6 +239,8 @@ export class DatabaseManager {
       email: data.email ? data.email.trim() : undefined,
       city: resolvedCity,
       villageName: resolvedVillage,
+      tournamentId: data.tournamentId ? data.tournamentId.trim() : undefined,
+      tournamentName: data.tournamentName ? data.tournamentName.trim() : undefined,
       role: data.role || 'Batter',
       country: data.country ? data.country.trim() : 'India',
       isOverseas: !!data.isOverseas,

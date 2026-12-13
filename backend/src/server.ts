@@ -88,8 +88,10 @@ app.get('/api/teams', (_req: Request, res: Response) => {
   res.json(db.getAllTeams());
 });
 
-app.get('/api/players', (_req: Request, res: Response) => {
-  res.json(db.getAllPlayers());
+app.get('/api/players', (req: Request, res: Response) => {
+  const tournamentId = typeof req.query.tournamentId === 'string' ? req.query.tournamentId.trim() : '';
+  const all = db.getAllPlayers();
+  res.json(tournamentId ? all.filter((p) => p.tournamentId === tournamentId) : all);
 });
 
 app.get('/api/ledger', (_req: Request, res: Response) => {
@@ -167,7 +169,16 @@ app.get('/api/cricket/tournaments/:id', (req: Request, res: Response) => {
 
 app.post('/api/cricket/tournaments', (req: Request, res: Response) => {
   const t = cricketDb.createTournament(req.body);
+  io.emit('tournaments:update');
   res.json(t);
+});
+
+app.delete('/api/cricket/tournaments/:id', (req: Request, res: Response) => {
+  const deleted = cricketDb.deleteTournament(req.params.id);
+  if (deleted) {
+    io.emit('tournaments:update');
+  }
+  res.json({ success: deleted });
 });
 
 app.get('/api/cricket/tournaments/:id/standings', (req: Request, res: Response) => {
@@ -365,7 +376,16 @@ io.on('connection', (socket: Socket) => {
   socket.on(
     'auctioneer:update_player',
     (
-      data: { playerId: string; name?: string; role?: any; basePrice?: number; country?: string; villageName?: string },
+      data: {
+        playerId: string;
+        name?: string;
+        role?: any;
+        basePrice?: number;
+        country?: string;
+        villageName?: string;
+        tournamentId?: string;
+        tournamentName?: string;
+      },
       callback?: (res: any) => void
     ) => {
       const res = stateMachine.updatePlayerDetails(data.playerId, data);
@@ -383,6 +403,8 @@ io.on('connection', (socket: Socket) => {
         email?: string;
         city?: string;
         villageName?: string;
+        tournamentId?: string;
+        tournamentName?: string;
         role: any;
         country?: string;
         isOverseas?: boolean;

@@ -12,7 +12,8 @@ import { TournamentHub } from './views/TournamentHub';
 
 const parseViewFromUrl = (): ActiveView => {
   if (typeof window === 'undefined') return 'admin';
-  const hash = window.location.hash.toLowerCase().replace('#', '');
+  const rawHash = window.location.hash.toLowerCase().replace('#', '');
+  const hash = rawHash.split('?')[0];
   const params = new URLSearchParams(window.location.search);
   const viewParam = (params.get('view') || params.get('tab') || '').toLowerCase();
   const path = window.location.pathname.toLowerCase().replace('/', '');

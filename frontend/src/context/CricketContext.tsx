@@ -30,6 +30,7 @@ interface CricketContextType {
   updateToss: (winnerTeamId: string, decision: TossDecision) => Promise<boolean>;
   startInnings: (inningsNumber: number, strikerId: string, nonStrikerId: string, bowlerId: string) => Promise<boolean>;
   createTournament: (tournament: Tournament) => Promise<boolean>;
+  deleteTournament: (id: string) => Promise<boolean>;
 }
 
 const CricketContext = createContext<CricketContextType | null>(null);
@@ -101,11 +102,17 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (res.ok) {
         const data: Tournament[] = await res.json();
         setTournaments(data);
-        if (data.length > 0 && !currentTournament) {
-          setCurrentTournament(data[0]);
+        if (data.length > 0) {
+          setCurrentTournament((prev) => {
+            if (!prev) return data[0];
+            const refreshed = data.find((t) => t.id === prev.id);
+            return refreshed || data[0];
+          });
           if (data[0].fixtures.length > 0 && !currentMatch) {
             setCurrentMatch(data[0].fixtures[0]);
           }
+        } else {
+          setCurrentTournament(null);
         }
       }
     } catch (e) {
@@ -310,11 +317,31 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       if (res.ok) {
         await loadTournaments();
+        await selectTournament(tournament.id);
         return true;
       }
       return false;
     } catch (e) {
       console.error('Error creating tournament:', e);
+      return false;
+    }
+  };
+
+  const deleteTournament = async (id: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/cricket/tournaments/${id}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          await loadTournaments();
+          return true;
+        }
+      }
+      return false;
+    } catch (e) {
+      console.error('Error deleting tournament:', e);
       return false;
     }
   };
@@ -339,6 +366,7 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateToss,
         startInnings,
         createTournament,
+        deleteTournament,
       }}
     >
       {children}

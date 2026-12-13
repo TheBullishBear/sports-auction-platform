@@ -46,7 +46,15 @@ interface AuctionContextType {
   deleteTeam: (teamId: string) => Promise<{ success: boolean; message: string }>;
   updatePlayer: (
     playerId: string,
-    updates: { name?: string; role?: any; basePrice?: number; country?: string; villageName?: string }
+    updates: {
+      name?: string;
+      role?: any;
+      basePrice?: number;
+      country?: string;
+      villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
+    }
   ) => Promise<{ success: boolean; message: string }>;
   addNewPlayer: (
     data: {
@@ -56,6 +64,8 @@ interface AuctionContextType {
       email?: string;
       city?: string;
       villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
       role: any;
       country?: string;
       isOverseas?: boolean;
@@ -376,7 +386,15 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const updatePlayer = useCallback(
     async (
       playerId: string,
-      updates: { name?: string; role?: any; basePrice?: number; country?: string; villageName?: string }
+      updates: {
+        name?: string;
+        role?: any;
+        basePrice?: number;
+        country?: string;
+        villageName?: string;
+        tournamentId?: string;
+        tournamentName?: string;
+      }
     ) => {
       if (!socketRef.current) return { success: false, message: 'Socket not connected' };
       return new Promise<{ success: boolean; message: string }>((resolve) => {
@@ -398,6 +416,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       email?: string;
       city?: string;
       villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
       role: any;
       country?: string;
       isOverseas?: boolean;

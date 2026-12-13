@@ -218,6 +218,7 @@ export interface Tournament {
   id: string;
   name: string;
   season: string;
+  category?: 'Male' | 'Female' | 'Open';
   format: TournamentFormat;
   totalOvers: number;
   maxOversPerBowler: number;

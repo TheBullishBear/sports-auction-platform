@@ -12,8 +12,16 @@ import {
   Download,
   Users,
   Gavel,
+  Copy,
+  Check,
+  ExternalLink,
+  Trash2,
+  UserPlus,
+  MapPin,
+  Phone,
 } from 'lucide-react';
 import { useCricket } from '../context/CricketContext';
+import { useAuction } from '../context/AuctionContext';
 import { Tournament, TournamentTeam, MatchFixture } from '../cricketTypes';
 
 interface TournamentHubProps {
@@ -22,17 +30,96 @@ interface TournamentHubProps {
 }
 
 export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer, onNavigateToMatch }) => {
-  const { tournaments, currentTournament, standings, selectTournament, selectMatch, createTournament } =
+  const { tournaments, currentTournament, standings, selectTournament, selectMatch, createTournament, deleteTournament } =
     useCricket();
+  const { snapshot, formatCurrency } = useAuction();
 
-  const [activeTab, setActiveTab] = useState<'STANDINGS' | 'FIXTURES' | 'CAPS' | 'CREATE'>('STANDINGS');
+  const [activeTab, setActiveTab] = useState<'STANDINGS' | 'FIXTURES' | 'PLAYERS' | 'CAPS' | 'CREATE'>('STANDINGS');
 
   // Create tournament wizard state
   const [tournName, setTournName] = useState<string>('');
-  const [tournSeason, setTournSeason] = useState<string>('Season 1');
-  const [tournOvers, setTournOvers] = useState<number>(5);
+  const [tournSeason, setTournSeason] = useState<string>('2027');
+  const [tournCategory, setTournCategory] = useState<'Male' | 'Female' | 'Open'>('Male');
+  const [tournOvers, setTournOvers] = useState<number>(10);
   const [tournMaxBowlerOvers, setTournMaxBowlerOvers] = useState<number>(2);
+  const [isCreatingTournament, setIsCreatingTournament] = useState<boolean>(false);
   const [isImportingFromAuction, setIsImportingFromAuction] = useState<boolean>(false);
+  const [copiedTournamentId, setCopiedTournamentId] = useState<string | null>(null);
+  const [createFeedback, setCreateFeedback] = useState<string | null>(null);
+
+  const getRegistrationLink = (tournamentId: string) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4000';
+    return `${origin}/#register?tournament=${encodeURIComponent(tournamentId)}`;
+  };
+
+  const handleCopyRegistrationLink = (tournamentId: string) => {
+    navigator.clipboard.writeText(getRegistrationLink(tournamentId));
+    setCopiedTournamentId(tournamentId);
+    setTimeout(() => setCopiedTournamentId(null), 2500);
+  };
+
+  const handleOpenRegistrationForm = (tournamentId: string) => {
+    if (typeof window !== 'undefined') {
+      window.location.hash = `register?tournament=${encodeURIComponent(tournamentId)}`;
+    }
+  };
+
+  const buildTournamentSlugId = (name: string) => {
+    const base = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'tournament';
+    const exists = tournaments.some((t) => t.id === base);
+    return exists ? `${base}-${Date.now().toString().slice(-4)}` : base;
+  };
+
+  const handleCreateStandaloneTournament = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tournName.trim()) {
+      setCreateFeedback('Please enter a tournament name.');
+      return;
+    }
+
+    setIsCreatingTournament(true);
+    setCreateFeedback(null);
+    try {
+      const id = buildTournamentSlugId(tournName.trim());
+      const newTournament: Tournament = {
+        id,
+        name: tournName.trim(),
+        season: tournSeason.trim() || '2027',
+        category: tournCategory,
+        format: 'LEAGUE',
+        totalOvers: tournOvers,
+        maxOversPerBowler: tournMaxBowlerOvers,
+        ballType: 'TENNIS_HARD',
+        teams: [],
+        fixtures: [],
+        createdAt: Date.now(),
+      };
+
+      const ok = await createTournament(newTournament);
+      if (ok) {
+        setTournName('');
+        setCreateFeedback(`Created "${newTournament.name}" with its own unique registration link!`);
+      } else {
+        setCreateFeedback('Failed to create tournament. Please try again.');
+      }
+    } finally {
+      setIsCreatingTournament(false);
+    }
+  };
+
+  const handleDeleteTournament = async (t: Tournament) => {
+    if (tournaments.length <= 1) {
+      alert('At least 1 tournament must remain.');
+      return;
+    }
+    if (window.confirm(`Delete tournament "${t.name}"? This will remove its fixtures and standings.`)) {
+      await deleteTournament(t.id);
+    }
+  };
 
   if (!currentTournament) {
     return (
@@ -136,24 +223,81 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
     }
   };
 
+  const allAuctionPlayers = snapshot?.playersQueue || [];
+  const registeredForCurrent = allAuctionPlayers.filter((p) => p.tournamentId === currentTournament.id);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
       {/* Top Banner */}
       <header className="bg-slate-900 border-b border-slate-800 px-4 py-5 shadow-lg">
         <div className="max-w-5xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+            <div className="flex items-center flex-wrap gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
               <Trophy className="w-4 h-4" />
               <span>Cricket Tournament Hub</span>
+              {currentTournament.category && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                    currentTournament.category === 'Female'
+                      ? 'bg-pink-500/20 text-pink-300 border-pink-500/40'
+                      : currentTournament.category === 'Male'
+                      ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                      : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  }`}
+                >
+                  {currentTournament.category}
+                </span>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white mt-1">{currentTournament.name}</h1>
             <p className="text-xs text-slate-400 mt-1">
-              Format: {currentTournament.format} • {currentTournament.totalOvers} Overs per Innings •{' '}
-              {currentTournament.teams.length} Teams
+              Season: {currentTournament.season} • Format: {currentTournament.format} • {currentTournament.totalOvers} Overs per Innings •{' '}
+              {currentTournament.teams.length} Teams • {registeredForCurrent.length} Registered Players
             </p>
           </div>
 
-          <div className="flex items-center flex-wrap gap-2.5">
+          <div className="flex items-center flex-wrap gap-2">
+            {/* Copy Unique Registration Form Link for Active Tournament */}
+            <button
+              type="button"
+              onClick={() => handleCopyRegistrationLink(currentTournament.id)}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-bold transition shadow-sm cursor-pointer"
+              title={`Copy unique registration form link for ${currentTournament.name}`}
+            >
+              {copiedTournamentId === currentTournament.id ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
+                  <span>Link Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Copy Registration Link</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenRegistrationForm(currentTournament.id)}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition shadow-sm cursor-pointer"
+              title={`Open unique registration form for ${currentTournament.name}`}
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+              <span>Open Form</span>
+            </button>
+
+            {/* Quick Link to Create New Tournament */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('CREATE')}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition shadow-sm cursor-pointer"
+              title="Create a new tournament or manage all tournaments"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>New Tournament</span>
+            </button>
+
             {/* Quick Link back to Auction */}
             <button
               onClick={() => {
@@ -167,7 +311,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
             </button>
 
             {/* Tournament Switcher */}
-            {tournaments.length > 1 && (
+            {tournaments.length > 0 && (
               <div className="flex items-center space-x-2">
                 <span className="text-xs text-slate-400">Switch:</span>
                 <select
@@ -189,24 +333,38 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
 
       <main className="max-w-5xl mx-auto p-4 space-y-6">
         {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-800 space-x-2">
-          {(['STANDINGS', 'FIXTURES', 'CAPS', 'CREATE'] as const).map((tab) => (
+        <div className="flex flex-wrap border-b border-slate-800 gap-2">
+          {(['STANDINGS', 'FIXTURES', 'PLAYERS', 'CAPS', 'CREATE'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`pb-3 px-3 text-sm font-bold border-b-2 transition ${
+              className={`pb-3 px-3 text-sm font-bold border-b-2 transition flex items-center gap-1.5 ${
                 activeTab === tab
                   ? 'border-amber-400 text-amber-400'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
-              {tab === 'STANDINGS'
-                ? 'Points Table'
-                : tab === 'FIXTURES'
-                ? 'Fixtures & Results'
-                : tab === 'CAPS'
-                ? 'Caps & Stats'
-                : 'Tournament Setup'}
+              <span>
+                {tab === 'STANDINGS'
+                  ? 'Points Table'
+                  : tab === 'FIXTURES'
+                  ? 'Fixtures & Results'
+                  : tab === 'PLAYERS'
+                  ? 'Registered Players'
+                  : tab === 'CAPS'
+                  ? 'Caps & Stats'
+                  : 'Tournaments & Setup'}
+              </span>
+              {tab === 'PLAYERS' && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-800 text-amber-300 border border-slate-700">
+                  {registeredForCurrent.length}
+                </span>
+              )}
+              {tab === 'CREATE' && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-800 text-emerald-300 border border-slate-700">
+                  {tournaments.length}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -398,6 +556,102 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
           </div>
         )}
 
+        {/* TAB 2B: REGISTERED PLAYERS FOR ACTIVE TOURNAMENT */}
+        {activeTab === 'PLAYERS' && (
+          <div className="space-y-4">
+            {/* Unique Registration Link Banner */}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                  <UserPlus className="w-4 h-4 text-emerald-400" />
+                  <span>Unique Registration Form — {currentTournament.name}</span>
+                </h3>
+                <p className="text-xs text-slate-400 font-mono mt-1 break-all">
+                  {getRegistrationLink(currentTournament.id)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopyRegistrationLink(currentTournament.id)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedTournamentId === currentTournament.id ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Link</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenRegistrationForm(currentTournament.id)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 border border-slate-700 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Open Form</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Players Grid */}
+            {registeredForCurrent.length === 0 ? (
+              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-10 text-center space-y-3">
+                <Users className="w-10 h-10 text-slate-600 mx-auto" />
+                <p className="text-sm font-bold text-slate-300">
+                  No players registered for {currentTournament.name} yet.
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Share the unique registration link above with players so their entries land directly in this tournament.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {registeredForCurrent.map((p) => (
+                  <div
+                    key={p.id}
+                    className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-start gap-3 shadow"
+                  >
+                    <img
+                      src={p.avatarUrl}
+                      alt={p.name}
+                      className="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-white truncate">{p.name}</span>
+                        <span className="text-[10px] font-mono text-amber-400 font-bold shrink-0">
+                          #{p.orderIndex}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400 mt-0.5">
+                        {p.role} {p.age ? `• ${p.age} yrs` : ''} • {formatCurrency(p.basePrice)}
+                      </div>
+                      {(p.villageName || p.city) && (
+                        <div className="text-[11px] text-amber-300 flex items-center gap-1 mt-1 truncate">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{p.villageName || p.city}</span>
+                        </div>
+                      )}
+                      {p.contactNumber && (
+                        <div className="text-[11px] text-emerald-400 font-mono flex items-center gap-1 mt-0.5">
+                          <Phone className="w-3 h-3 shrink-0" />
+                          <span>{p.contactNumber}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* TAB 3: CAPS & LEADERBOARDS */}
         {activeTab === 'CAPS' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -481,85 +735,248 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
           </div>
         )}
 
-        {/* TAB 4: CREATE TOURNAMENT & IMPORT */}
+        {/* TAB 4: CREATE TOURNAMENT, UNIQUE REGISTRATION LINKS & IMPORT */}
         {activeTab === 'CREATE' && (
-          <div className="max-w-xl mx-auto p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-5">
-            <div>
-              <h3 className="text-xl font-bold text-white flex items-center space-x-2">
-                <PlusCircle className="w-5 h-5 text-amber-400" />
-                <span>Create New Tournament</span>
-              </h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Configure your tournament and automatically generate round-robin fixtures.
-              </p>
-            </div>
-
-            <div className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left: Create New Tournament Form */}
+            <div className="lg:col-span-6 p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-5">
               <div>
-                <label className="text-xs text-slate-400 font-semibold block mb-1">Tournament Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Mumbai Box Cricket Premier League 2026"
-                  value={tournName}
-                  onChange={(e) => setTournName(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm focus:border-amber-400 outline-none"
-                />
+                <h3 className="text-xl font-bold text-white flex items-center space-x-2">
+                  <PlusCircle className="w-5 h-5 text-amber-400" />
+                  <span>Create New Tournament</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Create multiple tournaments — each tournament automatically gets its own unique player registration form link.
+                </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400 font-semibold block mb-1">Overs per Innings</label>
-                  <select
-                    value={tournOvers}
-                    onChange={(e) => setTournOvers(Number(e.target.value))}
-                    className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm"
-                  >
-                    <option value={5}>5 Overs (Blitz T5)</option>
-                    <option value={6}>6 Overs</option>
-                    <option value={8}>8 Overs</option>
-                    <option value={10}>10 Overs (T10)</option>
-                    <option value={15}>15 Overs</option>
-                    <option value={20}>20 Overs (T20)</option>
-                  </select>
+              {createFeedback && (
+                <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+                  {createFeedback}
                 </div>
+              )}
 
+              <form onSubmit={handleCreateStandaloneTournament} className="space-y-3">
                 <div>
-                  <label className="text-xs text-slate-400 font-semibold block mb-1">Max Overs / Bowler</label>
+                  <label className="text-xs text-slate-400 font-semibold block mb-1">Tournament Name *</label>
                   <input
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={tournMaxBowlerOvers}
-                    onChange={(e) => setTournMaxBowlerOvers(Number(e.target.value))}
-                    className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm"
+                    type="text"
+                    placeholder="e.g. Rajhans Cup 2027 - Male"
+                    value={tournName}
+                    onChange={(e) => setTournName(e.target.value)}
+                    className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm focus:border-amber-400 outline-none"
+                    required
                   />
                 </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400 font-semibold block mb-1">Category / Division</label>
+                    <select
+                      value={tournCategory}
+                      onChange={(e) => setTournCategory(e.target.value as 'Male' | 'Female' | 'Open')}
+                      className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm"
+                    >
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Open">Open / Mixed</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-semibold block mb-1">Season / Year</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 2027"
+                      value={tournSeason}
+                      onChange={(e) => setTournSeason(e.target.value)}
+                      className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400 font-semibold block mb-1">Overs per Innings</label>
+                    <select
+                      value={tournOvers}
+                      onChange={(e) => setTournOvers(Number(e.target.value))}
+                      className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm"
+                    >
+                      <option value={5}>5 Overs (Blitz T5)</option>
+                      <option value={6}>6 Overs</option>
+                      <option value={8}>8 Overs</option>
+                      <option value={10}>10 Overs (T10)</option>
+                      <option value={15}>15 Overs</option>
+                      <option value={20}>20 Overs (T20)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-semibold block mb-1">Max Overs / Bowler</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={tournMaxBowlerOvers}
+                      onChange={(e) => setTournMaxBowlerOvers(Number(e.target.value))}
+                      className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isCreatingTournament}
+                  className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl shadow-lg transition flex items-center justify-center space-x-2 text-sm disabled:opacity-50 cursor-pointer"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>
+                    {isCreatingTournament
+                      ? 'Creating Tournament...'
+                      : 'Create Tournament & Generate Unique Registration Link'}
+                  </span>
+                </button>
+              </form>
+
+              {/* Optional 1-Click Import from Auction */}
+              <div className="pt-3 border-t border-slate-800 space-y-3">
+                <div className="p-4 rounded-xl bg-gradient-to-r from-amber-500/10 to-emerald-500/10 border border-amber-500/30">
+                  <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
+                    Auction Software Integration (Optional)
+                  </span>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Or import auction teams and acquired players directly into a new tournament with auto-generated fixtures.
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={isImportingFromAuction}
+                    onClick={handleImportFromAuction}
+                    className="mt-3 w-full py-2.5 bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-300 font-bold rounded-xl transition flex items-center justify-center space-x-2 text-xs disabled:opacity-50 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {isImportingFromAuction
+                        ? 'Importing Rosters from Auction...'
+                        : 'Import Auction Rosters & Generate Fixtures'}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* 1-Click Import from Auction */}
-            <div className="pt-2 border-t border-slate-800 space-y-3">
-              <div className="p-4 rounded-xl bg-gradient-to-r from-amber-500/10 to-emerald-500/10 border border-amber-500/30">
-                <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
-                  Auction Software Integration
-                </span>
-                <p className="text-xs text-slate-300 mt-1">
-                  1-Click import all teams and acquired players directly from your completed Auction database into this tournament!
-                </p>
-
-                <button
-                  disabled={isImportingFromAuction}
-                  onClick={handleImportFromAuction}
-                  className="mt-3 w-full py-3 bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-600 hover:to-emerald-600 text-slate-950 font-black rounded-xl shadow-lg transition flex items-center justify-center space-x-2 text-sm disabled:opacity-50"
-                >
-                  <Sparkles className="w-4 h-4 fill-black" />
-                  <span>
-                    {isImportingFromAuction
-                      ? 'Importing Rosters from Auction...'
-                      : 'Import Auction Rosters & Generate Fixtures'}
-                  </span>
-                </button>
+            {/* Right: All Tournaments & Unique Registration Links */}
+            <div className="lg:col-span-6 space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-sm font-black uppercase tracking-wider text-slate-300">
+                  All Tournaments ({tournaments.length})
+                </h3>
+                <span className="text-xs text-slate-500">Each has a unique registration link</span>
               </div>
+
+              {tournaments.map((t) => {
+                const isActive = t.id === currentTournament.id;
+                const regCount = allAuctionPlayers.filter((p) => p.tournamentId === t.id).length;
+                const link = getRegistrationLink(t.id);
+
+                return (
+                  <div
+                    key={t.id}
+                    className={`p-4 rounded-2xl border transition space-y-3 ${
+                      isActive
+                        ? 'bg-slate-900 border-amber-500/50 shadow-lg'
+                        : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center flex-wrap gap-2">
+                          <h4 className="font-bold text-base text-white">{t.name}</h4>
+                          {t.category && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                                t.category === 'Female'
+                                  ? 'bg-pink-500/20 text-pink-300 border-pink-500/40'
+                                  : t.category === 'Male'
+                                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                                  : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              }`}
+                            >
+                              {t.category}
+                            </span>
+                          )}
+                          {isActive && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Season {t.season} • {t.totalOvers} Overs • {t.teams.length} Teams •{' '}
+                          <strong className="text-emerald-400">{regCount} Registered</strong>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {!isActive && (
+                          <button
+                            type="button"
+                            onClick={() => selectTournament(t.id)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 border border-slate-700 cursor-pointer"
+                          >
+                            Select
+                          </button>
+                        )}
+                        {tournaments.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTournament(t)}
+                            className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 transition cursor-pointer"
+                            title={`Delete ${t.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Unique Registration Link Box */}
+                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono text-emerald-300 truncate select-all">
+                        {link}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyRegistrationLink(t.id)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedTournamentId === t.id ? (
+                            <>
+                              <Check className="w-3 h-3 stroke-[3]" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRegistrationForm(t.id)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-[11px] flex items-center gap-1 border border-slate-700 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3 text-amber-400" />
+                          <span>Open</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

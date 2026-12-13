@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   UserPlus,
   Camera,
@@ -19,9 +19,24 @@ import {
   Copy,
   Check,
   MapPin,
+  Trophy,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
+import { useCricket } from '../context/CricketContext';
 import { Player, PlayerRole } from '../types';
+
+const getTournamentIdFromUrl = (): string => {
+  if (typeof window === 'undefined') return '';
+  const hashPart = window.location.hash;
+  const qIndex = hashPart.indexOf('?');
+  if (qIndex !== -1) {
+    const hashParams = new URLSearchParams(hashPart.slice(qIndex + 1));
+    const fromHash = hashParams.get('tournament') || hashParams.get('t');
+    if (fromHash) return fromHash;
+  }
+  const searchParams = new URLSearchParams(window.location.search);
+  return searchParams.get('tournament') || searchParams.get('t') || '';
+};
 
 interface PlayerRegistrationProps {
   onNavigate?: (view: 'admin' | 'franchise' | 'public' | 'register') => void;
@@ -29,8 +44,51 @@ interface PlayerRegistrationProps {
 
 export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNavigate }) => {
   const { snapshot, addNewPlayer, formatCurrency, isEffectiveAdmin } = useAuction();
+  const { tournaments, currentTournament } = useCricket();
 
   const minBasePrice = snapshot?.session.minBasePrice || 20000000;
+
+  // Tournament selection from unique URL (?tournament=<id>) or manual selector
+  const [urlTournamentId, setUrlTournamentId] = useState<string>(getTournamentIdFromUrl);
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      setUrlTournamentId(getTournamentIdFromUrl());
+    };
+    window.addEventListener('hashchange', syncFromUrl);
+    window.addEventListener('popstate', syncFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncFromUrl);
+      window.removeEventListener('popstate', syncFromUrl);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (urlTournamentId) {
+      setSelectedTournamentId(urlTournamentId);
+    } else if (!selectedTournamentId && tournaments.length > 0) {
+      setSelectedTournamentId(currentTournament?.id || tournaments[0].id);
+    }
+  }, [urlTournamentId, tournaments, currentTournament, selectedTournamentId]);
+
+  const urlMatchedTournament = urlTournamentId
+    ? tournaments.find((t) => t.id === urlTournamentId) || null
+    : null;
+  const activeTournament =
+    urlMatchedTournament ||
+    tournaments.find((t) => t.id === selectedTournamentId) ||
+    currentTournament ||
+    tournaments[0] ||
+    null;
+  const isLockedToUrlTournament = Boolean(urlMatchedTournament);
+
+  const registrationUrl =
+    typeof window !== 'undefined'
+      ? activeTournament
+        ? `${window.location.origin}/#register?tournament=${encodeURIComponent(activeTournament.id)}`
+        : `${window.location.origin}/#register`
+      : 'http://localhost:4000/#register';
 
   // Streamlined Form State (Per User Requirements)
   const [name, setName] = useState('');
@@ -49,8 +107,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
   const [copiedLink, setCopiedLink] = useState(false);
 
   const handleCopyLink = () => {
-    const url = typeof window !== 'undefined' ? `${window.location.origin}/#register` : 'http://localhost:4000/#register';
-    navigator.clipboard.writeText(url);
+    navigator.clipboard.writeText(registrationUrl);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
   };
@@ -96,6 +153,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
         contactNumber: contactNumber.trim(),
         villageName: villageName.trim(),
         city: villageName.trim(),
+        tournamentId: activeTournament?.id,
+        tournamentName: activeTournament?.name,
         country: 'India',
         isOverseas: false,
         role,
@@ -155,7 +214,11 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
             Registration Confirmed!
           </h2>
           <p className="text-sm text-slate-300 mt-1 max-w-lg mx-auto">
-            <strong>{registeredPlayer.name}</strong> has been enrolled into the official 2026 Premier League live auction pool.
+            <strong>{registeredPlayer.name}</strong> has been enrolled into{' '}
+            <strong className="text-amber-300">
+              {registeredPlayer.tournamentName || activeTournament?.name || 'the 2026 Premier League'}
+            </strong>{' '}
+            live auction pool.
           </p>
 
           {/* Official Auction Pass / Lot Ticket */}
@@ -193,6 +256,16 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
             </div>
 
             <div className="grid grid-cols-2 gap-4 py-4 text-xs">
+              {registeredPlayer.tournamentName && (
+                <div className="col-span-2">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">
+                    Tournament
+                  </span>
+                  <span className="font-bold text-emerald-300 text-xs">
+                    {registeredPlayer.tournamentName}
+                  </span>
+                </div>
+              )}
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
                   Base Price
@@ -284,21 +357,45 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 border border-amber-500/30 shadow-2xl">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center flex-wrap gap-2">
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono font-black uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 Player Enrollment Open
               </span>
+              {activeTournament?.category && (
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-mono font-black uppercase tracking-wider border ${
+                    activeTournament.category === 'Female'
+                      ? 'bg-pink-500/20 text-pink-300 border-pink-500/40'
+                      : activeTournament.category === 'Male'
+                      ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                      : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  }`}
+                >
+                  {activeTournament.category} Division
+                </span>
+              )}
               <span className="text-xs text-slate-400 font-mono">
-                Season 2026 Official Lot Registry
+                {activeTournament ? `Season ${activeTournament.season}` : 'Season 2026 Official Lot Registry'}
               </span>
             </div>
             <h1 className="font-display font-black text-3xl sm:text-4xl text-white tracking-tight">
-              PLAYER AUCTION REGISTRATION
+              {activeTournament
+                ? `${activeTournament.name.toUpperCase()} — REGISTRATION`
+                : 'PLAYER AUCTION REGISTRATION'}
             </h1>
             <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
-              Complete the player entry form to register into the tournament auction pool.
-              Registered players are instantly synchronized to the Admin Console and live franchise bidding terminals.
+              {activeTournament ? (
+                <>
+                  Official player entry form for <strong className="text-amber-300">{activeTournament.name}</strong>.
+                  Registered players are instantly synchronized to this tournament's auction pool.
+                </>
+              ) : (
+                <>
+                  Complete the player entry form to register into the tournament auction pool.
+                  Registered players are instantly synchronized to the Admin Console and live franchise bidding terminals.
+                </>
+              )}
             </p>
           </div>
 
@@ -329,21 +426,23 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-display font-bold text-sm text-white">
-                  Share Registration Link
+                  Share Unique Registration Link
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono font-bold">
-                  Direct Form Access
-                </span>
+                {activeTournament && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono font-bold">
+                    {activeTournament.name}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Send this direct link to players via WhatsApp, Email, or QR code so they can self-register.
+                Send this tournament-specific link via WhatsApp, Email, or QR code so players register directly into this tournament.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 w-full md:w-auto">
             <div className="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-300 truncate max-w-xs select-all">
-              {typeof window !== 'undefined' ? `${window.location.origin}/#register` : 'http://localhost:4000/#register'}
+              {registrationUrl}
             </div>
             <button
               type="button"
@@ -381,6 +480,47 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
           )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Tournament Selector / Locked Tournament Banner */}
+            {tournaments.length > 0 && (
+              <div className="p-4 rounded-2xl bg-slate-800/60 border border-amber-500/30 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{isLockedToUrlTournament ? 'Registering For Tournament' : 'Select Tournament *'}</span>
+                  </label>
+                  {isLockedToUrlTournament && activeTournament?.category && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold uppercase">
+                      {activeTournament.category}
+                    </span>
+                  )}
+                </div>
+
+                {isLockedToUrlTournament && activeTournament ? (
+                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700">
+                    <span className="font-display font-bold text-sm text-white">
+                      {activeTournament.name}
+                    </span>
+                    <span className="text-[10px] font-mono text-emerald-400 font-bold uppercase">
+                      Unique Form
+                    </span>
+                  </div>
+                ) : (
+                  <select
+                    value={activeTournament?.id || ''}
+                    onChange={(e) => setSelectedTournamentId(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-bold focus:outline-none focus:border-amber-400"
+                    required
+                  >
+                    {tournaments.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} {t.category ? `(${t.category})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
             {/* 1. Personal & Contact Information */}
             <div className="space-y-4">
               <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
@@ -717,8 +857,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               </div>
 
               <div className="mt-4 pt-2 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-                <span>PREMIER AUCTION • 2026 REGISTRY</span>
-                <span className="text-emerald-400 flex items-center gap-1 font-bold">
+                <span className="truncate">{activeTournament ? activeTournament.name.toUpperCase() : 'PREMIER AUCTION • 2026 REGISTRY'}</span>
+                <span className="text-emerald-400 flex items-center gap-1 font-bold shrink-0">
                   <Shield className="w-3 h-3" /> OFFICIAL ENTRY
                 </span>
               </div>
