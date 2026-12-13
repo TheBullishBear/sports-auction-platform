@@ -57,6 +57,7 @@ export const AdminConsole: React.FC = () => {
     updatePlayer,
     addNewPlayer,
     deletePlayer,
+    clearAllPlayers,
     setCommonMinBasePrice,
     setMaxPursePerTeam,
     setTotalPlayersPerTeam,
@@ -423,6 +424,23 @@ export const AdminConsole: React.FC = () => {
         showFeedback(`🗑️ ${name} deleted successfully.`);
       } else {
         alert(res.message || 'Failed to delete player');
+      }
+    }
+  };
+
+  const handleClearAllPlayers = async () => {
+    if (playersQueue.length === 0) return;
+    if (
+      window.confirm(
+        `Are you sure you want to clear all ${playersQueue.length} players from the auction pool? Any acquired players will also be refunded to team purses.`
+      )
+    ) {
+      const res = await clearAllPlayers();
+      if (res.success) {
+        setEditingPlayer(null);
+        showFeedback(`🗑️ Cleared all players (${res.removedCount ?? playersQueue.length} removed).`);
+      } else {
+        alert(res.message || 'Failed to clear players');
       }
     }
   };
@@ -1031,6 +1049,19 @@ export const AdminConsole: React.FC = () => {
                 </>
               )}
             </button>
+
+            {/* Clear All Players Button */}
+            {playersQueue.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAllPlayers}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white font-bold text-xs transition-all border border-rose-500/30 shadow-sm cursor-pointer"
+                title="Clear all players from the auction pool"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear All</span>
+              </button>
+            )}
 
             {/* Prominent Add New Player Button */}
             <button

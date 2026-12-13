@@ -64,6 +64,7 @@ interface AuctionContextType {
     }
   ) => Promise<{ success: boolean; message: string; player?: Player }>;
   deletePlayer: (playerId: string) => Promise<{ success: boolean; message: string }>;
+  clearAllPlayers: () => Promise<{ success: boolean; message: string; removedCount?: number }>;
   setCommonMinBasePrice: (
     amount: number,
     applyToAll?: boolean
@@ -422,6 +423,15 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const clearAllPlayers = useCallback(async () => {
+    if (!socketRef.current) {
+      return { success: false, message: 'Socket not connected' };
+    }
+    return new Promise<{ success: boolean; message: string; removedCount?: number }>((resolve) => {
+      socketRef.current?.emit('auctioneer:clear_players', {}, resolve);
+    });
+  }, []);
+
   const setCommonMinBasePrice = useCallback(
     async (amount: number, applyToAll: boolean = true) => {
       if (!socketRef.current) {
@@ -494,6 +504,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updatePlayer,
         addNewPlayer,
         deletePlayer,
+        clearAllPlayers,
         setCommonMinBasePrice,
         setMaxPursePerTeam,
         setTotalPlayersPerTeam,

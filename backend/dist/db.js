@@ -55,7 +55,7 @@ class DatabaseManager {
             maxPursePerTeam: 1000000000, // Default 100 Cr
             totalPlayersPerTeam: 11, // Default 11 slots
         };
-        this.seedDatabase();
+        this.loadOrSeedDatabase();
     }
     static getInstance() {
         if (!DatabaseManager.instance) {
@@ -226,6 +226,7 @@ class DatabaseManager {
                     currentOverseas: p.isOverseas ? Math.max(0, team.currentOverseas - 1) : team.currentOverseas,
                     playersAcquired: team.playersAcquired.filter((rId) => rId !== id),
                 });
+                this.persistTeamsToDisk();
             }
         }
         // If currently on block, clear session's current player
@@ -244,6 +245,36 @@ class DatabaseManager {
         });
         this.persistPlayersToDisk();
         return { success: true, deletedPlayer: p };
+    }
+    clearAllPlayers() {
+        const removedCount = this.players.size;
+        // Refund spent purses & clear acquired rosters across all teams
+        let teamsUpdated = false;
+        for (const [teamId, team] of this.teams.entries()) {
+            if (team.playersAcquired.length > 0 || team.currentSlots > 0 || team.remainingPurse !== team.totalPurse) {
+                this.teams.set(teamId, {
+                    ...team,
+                    remainingPurse: team.totalPurse,
+                    currentSlots: 0,
+                    currentOverseas: 0,
+                    playersAcquired: [],
+                });
+                teamsUpdated = true;
+            }
+        }
+        if (teamsUpdated) {
+            this.persistTeamsToDisk();
+        }
+        // Clear active block state if a player was on the block
+        this.session.currentPlayerId = null;
+        this.session.status = 'IDLE';
+        this.session.hammerPhase = 0;
+        this.session.isPaused = false;
+        this.session.lastHighBid = null;
+        this.session.lastBidTimestamp = null;
+        this.players.clear();
+        this.persistPlayersToDisk();
+        return { success: true, removedCount };
     }
     getTeam(id) {
         const t = this.teams.get(id);
@@ -367,11 +398,70 @@ class DatabaseManager {
     getBidsForPlayer(playerId) {
         return this.ledger.filter((b) => b.playerId === playerId);
     }
+    loadOrSeedDatabase() {
+        this.teams.clear();
+        this.players.clear();
+        this.ledger = [];
+        // 1. Restore teams from disk if available, otherwise seed default franchises
+        if (fs_1.default.existsSync(this.teamsFilePath)) {
+            try {
+                const raw = fs_1.default.readFileSync(this.teamsFilePath, 'utf8');
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    for (const team of parsed) {
+                        this.teams.set(team.id, team);
+                    }
+                }
+            }
+            catch (err) {
+                console.error('Failed to load teams from disk:', err);
+            }
+        }
+        if (this.teams.size === 0) {
+            for (const team of this.getSeededTeams()) {
+                this.teams.set(team.id, team);
+            }
+            this.persistTeamsToDisk();
+        }
+        // 2. Restore players from disk (even if empty []) so an intentionally cleared pool stays empty
+        let playersLoadedFromDisk = false;
+        if (fs_1.default.existsSync(this.playersFilePath)) {
+            try {
+                const raw = fs_1.default.readFileSync(this.playersFilePath, 'utf8');
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    for (const player of parsed) {
+                        this.players.set(player.id, player);
+                    }
+                    playersLoadedFromDisk = true;
+                }
+            }
+            catch (err) {
+                console.error('Failed to load players from disk:', err);
+            }
+        }
+        if (!playersLoadedFromDisk) {
+            for (const player of this.getSeededPlayers()) {
+                this.players.set(player.id, player);
+            }
+            this.persistPlayersToDisk();
+        }
+    }
     seedDatabase() {
         this.teams.clear();
         this.players.clear();
         this.ledger = [];
-        const seededTeams = [
+        for (const team of this.getSeededTeams()) {
+            this.teams.set(team.id, team);
+        }
+        this.persistTeamsToDisk();
+        for (const player of this.getSeededPlayers()) {
+            this.players.set(player.id, player);
+        }
+        this.persistPlayersToDisk();
+    }
+    getSeededTeams() {
+        return [
             {
                 id: 'team-mi',
                 name: 'Mumbai Indians',
@@ -501,28 +591,9 @@ class DatabaseManager {
                 playersAcquired: [],
             },
         ];
-        // Try restoring teams from disk if available
-        if (fs_1.default.existsSync(this.teamsFilePath)) {
-            try {
-                const raw = fs_1.default.readFileSync(this.teamsFilePath, 'utf8');
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    for (const team of parsed) {
-                        this.teams.set(team.id, team);
-                    }
-                }
-            }
-            catch (err) {
-                console.error('Failed to load teams from disk:', err);
-            }
-        }
-        if (this.teams.size === 0) {
-            for (const team of seededTeams) {
-                this.teams.set(team.id, team);
-            }
-            this.persistTeamsToDisk();
-        }
-        const seededPlayers = [
+    }
+    getSeededPlayers() {
+        return [
             {
                 id: 'player-1',
                 name: 'Virat Kohli',
@@ -738,10 +809,6 @@ class DatabaseManager {
                 },
             },
         ];
-        for (const player of seededPlayers) {
-            this.players.set(player.id, player);
-        }
-        this.persistPlayersToDisk();
     }
 }
 exports.DatabaseManager = DatabaseManager;

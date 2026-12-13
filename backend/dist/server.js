@@ -97,6 +97,10 @@ app.delete('/api/players/:id', (req, res) => {
     const result = stateMachine.deletePlayer(req.params.id);
     res.json(result);
 });
+app.delete('/api/players', (_req, res) => {
+    const result = stateMachine.clearAllPlayers();
+    res.json(result);
+});
 app.post('/api/settings/min-base-price', (req, res) => {
     const { amount, applyToAll } = req.body;
     const result = stateMachine.setCommonMinBasePrice(Number(amount), applyToAll !== false);
@@ -279,6 +283,11 @@ io.on('connection', (socket) => {
     });
     socket.on('auctioneer:delete_player', (data, callback) => {
         const res = stateMachine.deletePlayer(data.playerId);
+        if (callback)
+            callback(res);
+    });
+    socket.on('auctioneer:clear_players', (_data, callback) => {
+        const res = stateMachine.clearAllPlayers();
         if (callback)
             callback(res);
     });

@@ -493,6 +493,19 @@ export class AuctionStateMachine {
     };
   }
 
+  // Action 9C: Auctioneer clears all players from the auction roster
+  public clearAllPlayers(): { success: boolean; message: string; removedCount: number } {
+    this.stopTimer();
+    const { removedCount } = this.db.clearAllPlayers();
+    this.recentSales = [];
+    this.notifyStateChange();
+    return {
+      success: true,
+      message: `Cleared all ${removedCount} players from the auction roster.`,
+      removedCount,
+    };
+  }
+
   // Action 10: Set common minimum base price for players
   public setCommonMinBasePrice(
     amount: number,
