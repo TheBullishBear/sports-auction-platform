@@ -328,7 +328,7 @@ class AuctionStateMachine {
             };
         }
     }
-    // Action 8: Auctioneer edits player name, role, basePrice, country
+    // Action 8: Auctioneer edits player name, role, basePrice, country, villageName
     updatePlayerDetails(playerId, updates) {
         const player = this.db.getPlayer(playerId);
         if (!player) {
@@ -341,6 +341,12 @@ class AuctionStateMachine {
             partial.role = updates.role;
         if (updates.country && updates.country.trim())
             partial.country = updates.country.trim();
+        if (updates.villageName !== undefined) {
+            const trimmed = updates.villageName.trim();
+            partial.villageName = trimmed || undefined;
+            if (trimmed)
+                partial.city = trimmed;
+        }
         if (updates.basePrice !== undefined && updates.basePrice > 0)
             partial.basePrice = updates.basePrice;
         const updated = this.db.updatePlayer(playerId, partial);

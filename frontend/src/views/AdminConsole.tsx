@@ -147,6 +147,7 @@ export const AdminConsole: React.FC = () => {
   const [playerName, setPlayerName] = useState<string>('');
   const [playerRole, setPlayerRole] = useState<string>('Batter');
   const [playerCountry, setPlayerCountry] = useState<string>('');
+  const [playerVillageName, setPlayerVillageName] = useState<string>('');
   const [playerBasePrice, setPlayerBasePrice] = useState<number>(20000000);
 
   // Edit Teams Form
@@ -412,6 +413,7 @@ export const AdminConsole: React.FC = () => {
     setPlayerName(p.name);
     setPlayerRole(p.role);
     setPlayerCountry(p.country);
+    setPlayerVillageName(p.villageName || p.city || '');
     setPlayerBasePrice(p.basePrice);
   };
 
@@ -422,6 +424,7 @@ export const AdminConsole: React.FC = () => {
       name: playerName.trim(),
       role: playerRole,
       country: playerCountry.trim(),
+      villageName: playerVillageName.trim(),
       basePrice: Number(playerBasePrice),
     });
     showFeedback(res.message);
@@ -531,8 +534,9 @@ export const AdminConsole: React.FC = () => {
       const q = playerSearchQuery.toLowerCase();
       const matchName = p.name.toLowerCase().includes(q);
       const matchCountry = p.country.toLowerCase().includes(q);
+      const matchVillage = (p.villageName || p.city || '').toLowerCase().includes(q);
       const matchRole = p.role.toLowerCase().includes(q);
-      if (!matchName && !matchCountry && !matchRole) return false;
+      if (!matchName && !matchCountry && !matchVillage && !matchRole) return false;
     }
     if (playerRoleFilter !== 'ALL' && p.role !== playerRoleFilter) {
       return false;
@@ -1223,7 +1227,7 @@ export const AdminConsole: React.FC = () => {
                   <th className="py-3 px-3.5 text-center">Lot</th>
                   <th className="py-3 px-3.5">Player</th>
                   <th className="py-3 px-3.5">Category</th>
-                  <th className="py-3 px-3.5">Country</th>
+                  <th className="py-3 px-3.5">Village / Origin</th>
                   <th className="py-3 px-3.5">Base Reserve</th>
                   <th className="py-3 px-3.5">Status / Price</th>
                   <th className="py-3 px-3.5 text-right">Actions</th>
@@ -1270,6 +1274,9 @@ export const AdminConsole: React.FC = () => {
                               )}
                             </div>
                             <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                              {(p.villageName || p.city) && (
+                                <span className="text-amber-300 font-semibold">📍 {p.villageName || p.city}</span>
+                              )}
                               {p.contactNumber && (
                                 <span className="text-emerald-400 font-mono font-semibold">📞 {p.contactNumber}</span>
                               )}
@@ -1279,7 +1286,7 @@ export const AdminConsole: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-2.5 px-3.5 font-semibold text-slate-300">{p.role}</td>
-                      <td className="py-2.5 px-3.5 text-slate-300">{p.country}</td>
+                      <td className="py-2.5 px-3.5 text-slate-300">{p.villageName || p.city || p.country}</td>
                       <td className="py-2.5 px-3.5 font-mono font-semibold text-amber-300">
                         {formatCurrency(p.basePrice)}
                       </td>
@@ -1391,6 +1398,11 @@ export const AdminConsole: React.FC = () => {
                           {formatCurrency(p.basePrice)}
                         </span>
                       </div>
+                      {(p.villageName || p.city) && (
+                        <div className="text-[9px] text-amber-300 font-semibold truncate mt-0.5">
+                          📍 {p.villageName || p.city}
+                        </div>
+                      )}
                       {p.contactNumber && (
                         <div className="text-[9px] text-emerald-400 font-mono truncate mt-0.5">
                           📞 {p.contactNumber}
@@ -1987,6 +1999,20 @@ export const AdminConsole: React.FC = () => {
                   placeholder="e.g. Rohit Sharma"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
                   required
+                />
+              </div>
+
+              {/* Village Name */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  Village Name
+                </label>
+                <input
+                  type="text"
+                  value={playerVillageName}
+                  onChange={(e) => setPlayerVillageName(e.target.value)}
+                  placeholder="e.g. Rampur, Kheda"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
                 />
               </div>
 

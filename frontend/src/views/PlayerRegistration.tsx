@@ -18,6 +18,7 @@ import {
   Share2,
   Copy,
   Check,
+  MapPin,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { Player, PlayerRole } from '../types';
@@ -35,6 +36,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
   const [name, setName] = useState('');
   const [age, setAge] = useState<number | ''>(24);
   const [contactNumber, setContactNumber] = useState('');
+  const [villageName, setVillageName] = useState('');
   const [role, setRole] = useState<PlayerRole>('All-Rounder');
   const [battingStyle, setBattingStyle] = useState('Right-hand bat');
   const [bowlingStyle, setBowlingStyle] = useState('Right-arm fast-medium');
@@ -52,14 +54,6 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
   };
-
-  // Quick preset photos
-  const sampleAvatars = [
-    { label: 'Pro 1', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80' },
-    { label: 'Pro 2', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80' },
-    { label: 'Pro 3', url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80' },
-    { label: 'Pro 4', url: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=300&q=80' },
-  ];
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -89,6 +83,10 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       setErrorMsg('Please enter a valid contact phone number.');
       return;
     }
+    if (!villageName.trim()) {
+      setErrorMsg('Village Name is required.');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -96,6 +94,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
         name: name.trim(),
         age: Number(age),
         contactNumber: contactNumber.trim(),
+        villageName: villageName.trim(),
+        city: villageName.trim(),
         country: 'India',
         isOverseas: false,
         role,
@@ -126,6 +126,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     setName('');
     setAge(24);
     setContactNumber('');
+    setVillageName('');
     setRole('All-Rounder');
     setBattingStyle('Right-hand bat');
     setBowlingStyle('Right-arm fast-medium');
@@ -206,6 +207,14 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 </span>
                 <span className="font-mono font-bold text-white text-xs">
                   {registeredPlayer.contactNumber || 'On Record'}
+                </span>
+              </div>
+              <div className="col-span-2">
+                <span className="text-[10px] uppercase font-bold text-slate-500 block">
+                  Village Name
+                </span>
+                <span className="font-semibold text-amber-300 text-xs">
+                  {registeredPlayer.villageName || registeredPlayer.city || 'Not specified'}
                 </span>
               </div>
               <div>
@@ -430,6 +439,22 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400"
                   />
                 </div>
+
+                {/* Village Name */}
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Village Name *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={villageName}
+                    onChange={(e) => setVillageName(e.target.value)}
+                    placeholder="e.g. Rampur, Kheda"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
+                  />
+                </div>
               </div>
             </div>
 
@@ -467,21 +492,6 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                       onChange={handleFileUpload}
                     />
                   </label>
-                </div>
-
-                {/* Quick Avatar Presets */}
-                <div className="mt-2.5 flex items-center gap-2">
-                  <span className="text-[11px] text-slate-500">Quick Samples:</span>
-                  {sampleAvatars.map((s, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setAvatarUrl(s.url)}
-                      className="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-mono transition-colors"
-                    >
-                      {s.label}
-                    </button>
-                  ))}
                 </div>
               </div>
             </div>
@@ -677,6 +687,15 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                   </span>
                   <span className="font-mono text-slate-300 text-xs truncate block font-bold">
                     {contactNumber || 'Contact on file'}
+                  </span>
+                </div>
+
+                <div className="col-span-2">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    Village Name
+                  </span>
+                  <span className="text-amber-300 text-xs truncate block font-semibold">
+                    {villageName || 'Not specified'}
                   </span>
                 </div>
 

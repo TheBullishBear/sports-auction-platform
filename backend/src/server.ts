@@ -365,7 +365,7 @@ io.on('connection', (socket: Socket) => {
   socket.on(
     'auctioneer:update_player',
     (
-      data: { playerId: string; name?: string; role?: any; basePrice?: number; country?: string },
+      data: { playerId: string; name?: string; role?: any; basePrice?: number; country?: string; villageName?: string },
       callback?: (res: any) => void
     ) => {
       const res = stateMachine.updatePlayerDetails(data.playerId, data);
@@ -378,6 +378,11 @@ io.on('connection', (socket: Socket) => {
     (
       data: {
         name: string;
+        age?: number;
+        contactNumber?: string;
+        email?: string;
+        city?: string;
+        villageName?: string;
         role: any;
         country?: string;
         isOverseas?: boolean;

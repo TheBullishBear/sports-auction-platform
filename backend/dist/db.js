@@ -194,13 +194,16 @@ class DatabaseManager {
     addPlayer(data) {
         const nextIndex = this.players.size + 1;
         const id = `player-${Date.now()}`;
+        const resolvedVillage = data.villageName ? data.villageName.trim() : undefined;
+        const resolvedCity = data.city ? data.city.trim() : resolvedVillage;
         const newPlayer = {
             id,
             name: data.name.trim(),
             age: data.age ? Number(data.age) : undefined,
             contactNumber: data.contactNumber ? data.contactNumber.trim() : undefined,
             email: data.email ? data.email.trim() : undefined,
-            city: data.city ? data.city.trim() : undefined,
+            city: resolvedCity,
+            villageName: resolvedVillage,
             role: data.role || 'Batter',
             country: data.country ? data.country.trim() : 'India',
             isOverseas: !!data.isOverseas,

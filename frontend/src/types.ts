@@ -31,6 +31,7 @@ export interface Player {
   contactNumber?: string;
   email?: string;
   city?: string;
+  villageName?: string;
   country: string;
   role: PlayerRole;
   isOverseas: boolean;
