@@ -62,9 +62,17 @@ export class PgStore {
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
     });
-    const client = await candidate.connect();
-    client.release();
-    return candidate;
+    candidate.on('error', (err) => {
+      console.error('PostgreSQL pool background error:', err?.message || err);
+    });
+    try {
+      const client = await candidate.connect();
+      client.release();
+      return candidate;
+    } catch (err) {
+      await candidate.end().catch(() => {});
+      throw err;
+    }
   }
 
   public async init(): Promise<boolean> {

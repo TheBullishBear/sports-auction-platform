@@ -392,16 +392,21 @@ app.get('*', (req, res) => {
 });
 const PORT = Number(process.env.PORT) || 4000;
 async function bootstrap() {
-    const pgReady = await pgStore.init();
-    if (pgReady) {
-        await db.initPostgres();
-        await cricketDb.initPostgres();
+    try {
+        const pgReady = await pgStore.init();
+        if (pgReady) {
+            await db.initPostgres();
+            await cricketDb.initPostgres();
+        }
+        else if (process.env.DATABASE_URL) {
+            console.warn('⚠️ DATABASE_URL is set, but PostgreSQL failed to connect. Using local JSON fallback.');
+        }
+        else {
+            console.log('📁 No DATABASE_URL set — using local JSON file persistence (backend/data/).');
+        }
     }
-    else if (process.env.DATABASE_URL) {
-        console.warn('⚠️ DATABASE_URL is set, but PostgreSQL failed to connect. Using local JSON fallback.');
-    }
-    else {
-        console.log('📁 No DATABASE_URL set — using local JSON file persistence (backend/data/).');
+    catch (err) {
+        console.error('⚠️ PostgreSQL hydration error (continuing with local JSON fallback):', err?.message || err);
     }
     server.listen(PORT, '0.0.0.0', () => {
         console.log(`=====================================================`);
