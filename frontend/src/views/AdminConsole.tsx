@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Gavel,
   Play,
@@ -121,6 +121,20 @@ export const AdminConsole: React.FC = () => {
   const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'UPCOMING' | 'SOLD' | 'UNSOLD'>('ALL');
   const [playerViewMode, setPlayerViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
+  const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
+
+  useEffect(() => {
+    const apiBase =
+      window.location.port === '5173'
+        ? `${window.location.protocol}//${window.location.hostname}:4000`
+        : '';
+    fetch(`${apiBase}/api/health`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.storage) setStorageMode(data.storage);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleCopyRegistrationLink = () => {
     const url = typeof window !== 'undefined' ? `${window.location.origin}/#register` : 'http://localhost:4000/#register';
@@ -1017,6 +1031,29 @@ export const AdminConsole: React.FC = () => {
                 <span className="hidden sm:inline">Table</span>
               </button>
             </div>
+
+            {/* Storage Mode Status Badge */}
+            {storageMode && (
+              <span
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border ${
+                  storageMode === 'postgresql'
+                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                    : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                }`}
+                title={
+                  storageMode === 'postgresql'
+                    ? 'Connected to PostgreSQL — data persists across restarts and deploys'
+                    : 'Using local JSON files — set DATABASE_URL on Render for cloud persistence'
+                }
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    storageMode === 'postgresql' ? 'bg-emerald-400' : 'bg-amber-400'
+                  }`}
+                />
+                <span>{storageMode === 'postgresql' ? 'PostgreSQL DB' : 'Local JSON'}</span>
+              </span>
+            )}
 
             {/* Database API Link */}
             <a

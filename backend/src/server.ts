@@ -6,6 +6,7 @@ import path from 'path';
 import { AuctionStateMachine } from './stateMachine';
 import { DatabaseManager } from './db';
 import { CricketDatabaseManager } from './cricketDb';
+import { PgStore } from './pgStore';
 
 const app = express();
 const server = http.createServer(app);
@@ -17,13 +18,14 @@ app.use(
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // Serve frontend static production build if available
 const frontendDist = path.join(__dirname, '..', '..', 'frontend', 'dist');
 app.use(express.static(frontendDist));
 
 // Initialize State Machine and DBs
+const pgStore = PgStore.getInstance();
 const stateMachine = new AuctionStateMachine();
 const db = DatabaseManager.getInstance();
 const cricketDb = CricketDatabaseManager.getInstance();
@@ -53,6 +55,17 @@ stateMachine.subscribe(
 );
 
 // REST Diagnostic & Status APIs
+app.get('/api/health', (_req: Request, res: Response) => {
+  const pgStatus = pgStore.getStatus();
+  res.json({
+    ok: true,
+    storage: pgStore.isEnabled() ? 'postgresql' : 'json-files',
+    postgres: pgStatus,
+    playersCount: db.getAllPlayers().length,
+    teamsCount: db.getAllTeams().length,
+  });
+});
+
 app.post('/api/admin/verify', (req: Request, res: Response) => {
   const { passcode } = req.body || {};
   const expectedKey = (process.env.ADMIN_PASSCODE || 'AUCTIONEER2026').trim();
@@ -505,11 +518,37 @@ app.get('*', (req: Request, res: Response) => {
 });
 
 const PORT = Number(process.env.PORT) || 4000;
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`=====================================================`);
-  console.log(`🏏 Real-Time Sports Auction Platform Backend Online`);
-  console.log(`🚀 Port: ${PORT}`);
-  console.log(`⚡ WebSocket Duplex Engine: Active`);
-  console.log(`🔒 ACID Transaction & Mutex Lock Engine: Initialized`);
-  console.log(`=====================================================`);
+
+async function bootstrap() {
+  const pgReady = await pgStore.init();
+  if (pgReady) {
+    await db.initPostgres();
+    await cricketDb.initPostgres();
+  } else if (process.env.DATABASE_URL) {
+    console.warn('⚠️ DATABASE_URL is set, but PostgreSQL failed to connect. Using local JSON fallback.');
+  } else {
+    console.log('📁 No DATABASE_URL set — using local JSON file persistence (backend/data/).');
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`=====================================================`);
+    console.log(`🏏 Real-Time Sports Auction Platform Backend Online`);
+    console.log(`🚀 Port: ${PORT}`);
+    console.log(`💾 Storage Mode: ${pgStore.isEnabled() ? 'PostgreSQL (Persistent)' : 'Local JSON Files'}`);
+    console.log(`⚡ WebSocket Duplex Engine: Active`);
+    console.log(`🔒 ACID Transaction & Mutex Lock Engine: Initialized`);
+    console.log(`=====================================================`);
+  });
+}
+
+const shutdown = async () => {
+  await pgStore.flushWrites();
+  process.exit(0);
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+bootstrap().catch((err) => {
+  console.error('Fatal startup error:', err);
+  process.exit(1);
 });

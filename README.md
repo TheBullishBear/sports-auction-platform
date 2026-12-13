@@ -74,6 +74,7 @@ The scoring module is fully installable on mobile phones:
 | `PORT` | Listening port for Express & Socket.io | `4000` |
 | `NODE_ENV` | Environment mode (`development` / `production`) | `development` |
 | `ADMIN_PASSCODE` | Master passcode required to unlock the Auctioneer Admin Console | `AUCTIONEER2026` |
+| `DATABASE_URL` | PostgreSQL connection URL (Render Postgres, Supabase, Neon, etc.) for permanent cloud persistence | *(optional — falls back to local JSON files)* |
 
 ### 1. Build and Run Local Server
 ```bash

@@ -7,6 +7,7 @@ exports.CricketDatabaseManager = void 0;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const cricketScoringEngine_1 = require("./cricketScoringEngine");
+const pgStore_1 = require("./pgStore");
 class CricketDatabaseManager {
     static instance;
     tournaments = new Map();
@@ -14,6 +15,7 @@ class CricketDatabaseManager {
     dataDir;
     tournamentsFilePath;
     matchesFilePath;
+    pgStore = pgStore_1.PgStore.getInstance();
     constructor() {
         this.dataDir = path_1.default.join(__dirname, '..', 'data');
         if (!fs_1.default.existsSync(this.dataDir)) {
@@ -50,13 +52,44 @@ class CricketDatabaseManager {
         }
     }
     saveToDisk() {
+        const tournaments = Array.from(this.tournaments.values());
+        const matches = Array.from(this.matches.values());
         try {
-            fs_1.default.writeFileSync(this.tournamentsFilePath, JSON.stringify(Array.from(this.tournaments.values()), null, 2), 'utf-8');
-            fs_1.default.writeFileSync(this.matchesFilePath, JSON.stringify(Array.from(this.matches.values()), null, 2), 'utf-8');
+            fs_1.default.writeFileSync(this.tournamentsFilePath, JSON.stringify(tournaments, null, 2), 'utf-8');
+            fs_1.default.writeFileSync(this.matchesFilePath, JSON.stringify(matches, null, 2), 'utf-8');
         }
         catch (e) {
             console.error('Error saving cricket data to disk:', e);
         }
+        this.pgStore.syncCricket(tournaments, matches);
+    }
+    async initPostgres() {
+        if (!this.pgStore.isEnabled())
+            return;
+        const data = await this.pgStore.loadCricketData();
+        if (data.initialized) {
+            this.tournaments.clear();
+            this.matches.clear();
+            for (const m of data.matches) {
+                this.matches.set(m.id, m);
+            }
+            for (const t of data.tournaments) {
+                // Re-link tournament fixtures to the latest match objects in memory
+                t.fixtures = (t.fixtures || []).map((f) => this.matches.get(f.id) || f);
+                this.tournaments.set(t.id, t);
+            }
+            try {
+                fs_1.default.writeFileSync(this.tournamentsFilePath, JSON.stringify(Array.from(this.tournaments.values()), null, 2), 'utf-8');
+                fs_1.default.writeFileSync(this.matchesFilePath, JSON.stringify(Array.from(this.matches.values()), null, 2), 'utf-8');
+            }
+            catch (e) {
+                console.error('Error mirroring cricket data to disk:', e);
+            }
+        }
+        else {
+            await this.pgStore.syncCricketNow(Array.from(this.tournaments.values()), Array.from(this.matches.values()));
+        }
+        console.log(`🏏 Hydrated Cricket DB from PostgreSQL: ${this.tournaments.size} tournaments, ${this.matches.size} matches.`);
     }
     seedDemoData() {
         const team1 = {

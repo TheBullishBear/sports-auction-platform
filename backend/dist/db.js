@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.DatabaseManager = void 0;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
+const pgStore_1 = require("./pgStore");
 // Mutex / Concurrency Lock for Row-Level atomic operations
 class AsyncLock {
     locks = new Map();
@@ -34,6 +35,8 @@ class DatabaseManager {
     ledgerFilePath;
     playersFilePath;
     teamsFilePath;
+    sessionFilePath;
+    pgStore = pgStore_1.PgStore.getInstance();
     constructor() {
         const dataDir = path_1.default.join(__dirname, '..', 'data');
         if (!fs_1.default.existsSync(dataDir)) {
@@ -42,6 +45,7 @@ class DatabaseManager {
         this.ledgerFilePath = path_1.default.join(dataDir, 'bidding_ledger.jsonl');
         this.playersFilePath = path_1.default.join(dataDir, 'players_database.json');
         this.teamsFilePath = path_1.default.join(dataDir, 'teams_database.json');
+        this.sessionFilePath = path_1.default.join(dataDir, 'session_database.json');
         this.session = {
             id: 'AUCTION-SESSION-2026',
             status: 'IDLE',
@@ -91,7 +95,17 @@ class DatabaseManager {
     }
     updateSession(partial) {
         this.session = { ...this.session, ...partial };
+        this.persistSession();
         return { ...this.session };
+    }
+    persistSession() {
+        try {
+            fs_1.default.writeFileSync(this.sessionFilePath, JSON.stringify(this.session, null, 2), 'utf8');
+        }
+        catch (err) {
+            console.error('Failed to write session database to disk:', err);
+        }
+        this.pgStore.syncSession({ ...this.session });
     }
     setCommonMinBasePrice(amount, applyToAll = true) {
         this.session.minBasePrice = amount;
@@ -107,6 +121,7 @@ class DatabaseManager {
         if (count > 0) {
             this.persistPlayersToDisk();
         }
+        this.persistSession();
         return { count, minBasePrice: amount };
     }
     setMaxPursePerTeam(amount, applyToAll = true) {
@@ -128,6 +143,7 @@ class DatabaseManager {
         if (count > 0) {
             this.persistTeamsToDisk();
         }
+        this.persistSession();
         return { count, maxPursePerTeam: amount };
     }
     setTotalPlayersPerTeam(slots, applyToAll = true) {
@@ -146,6 +162,7 @@ class DatabaseManager {
         if (count > 0) {
             this.persistTeamsToDisk();
         }
+        this.persistSession();
         return { count, totalPlayersPerTeam: slots };
     }
     getPlayer(id) {
@@ -156,13 +173,14 @@ class DatabaseManager {
         return Array.from(this.players.values()).sort((a, b) => a.orderIndex - b.orderIndex);
     }
     persistPlayersToDisk() {
+        const allPlayers = this.getAllPlayers();
         try {
-            const allPlayers = this.getAllPlayers();
             fs_1.default.writeFileSync(this.playersFilePath, JSON.stringify(allPlayers, null, 2), 'utf8');
         }
         catch (err) {
             console.error('Failed to write players database to disk:', err);
         }
+        this.pgStore.syncPlayers(allPlayers);
     }
     updatePlayer(id, partial) {
         const p = this.players.get(id);
@@ -235,6 +253,7 @@ class DatabaseManager {
             this.session.status = 'IDLE';
             this.session.lastHighBid = null;
             this.session.lastBidTimestamp = null;
+            this.persistSession();
         }
         this.players.delete(id);
         // Re-index remaining players orderIndex
@@ -274,6 +293,7 @@ class DatabaseManager {
         this.session.lastBidTimestamp = null;
         this.players.clear();
         this.persistPlayersToDisk();
+        this.persistSession();
         return { success: true, removedCount };
     }
     getTeam(id) {
@@ -284,13 +304,14 @@ class DatabaseManager {
         return Array.from(this.teams.values());
     }
     persistTeamsToDisk() {
+        const allTeams = this.getAllTeams();
         try {
-            const allTeams = this.getAllTeams();
             fs_1.default.writeFileSync(this.teamsFilePath, JSON.stringify(allTeams, null, 2), 'utf8');
         }
         catch (err) {
             console.error('Failed to write teams database to disk:', err);
         }
+        this.pgStore.syncTeams(allTeams);
     }
     addTeam(data) {
         const id = `team-${Date.now()}`;
@@ -363,6 +384,7 @@ class DatabaseManager {
                 if (this.session.status === 'HAMMER_GOING_1' || this.session.status === 'HAMMER_GOING_2') {
                     this.session.status = 'BIDDING_ACTIVE';
                 }
+                this.persistSession();
             }
         }
         this.teams.delete(id);
@@ -391,6 +413,7 @@ class DatabaseManager {
         catch (err) {
             console.error('Failed to write to ledger log:', err);
         }
+        this.pgStore.appendLedger(entry);
     }
     getLedger() {
         return [...this.ledger];
@@ -398,10 +421,67 @@ class DatabaseManager {
     getBidsForPlayer(playerId) {
         return this.ledger.filter((b) => b.playerId === playerId);
     }
+    async initPostgres() {
+        if (!this.pgStore.isEnabled())
+            return;
+        const data = await this.pgStore.loadAuctionData();
+        if (data.session) {
+            this.session = { ...this.session, ...data.session };
+        }
+        else {
+            await this.pgStore.saveSessionNow({ ...this.session });
+        }
+        if (data.teamsInitialized) {
+            this.teams.clear();
+            for (const team of data.teams) {
+                this.teams.set(team.id, team);
+            }
+            try {
+                fs_1.default.writeFileSync(this.teamsFilePath, JSON.stringify(this.getAllTeams(), null, 2), 'utf8');
+            }
+            catch (err) {
+                console.error('Failed to mirror teams to disk:', err);
+            }
+        }
+        else {
+            await this.pgStore.syncTeamsNow(this.getAllTeams());
+        }
+        if (data.playersInitialized) {
+            this.players.clear();
+            for (const player of data.players) {
+                this.players.set(player.id, player);
+            }
+            try {
+                fs_1.default.writeFileSync(this.playersFilePath, JSON.stringify(this.getAllPlayers(), null, 2), 'utf8');
+            }
+            catch (err) {
+                console.error('Failed to mirror players to disk:', err);
+            }
+        }
+        else {
+            await this.pgStore.syncPlayersNow(this.getAllPlayers());
+        }
+        if (data.ledger.length > 0) {
+            this.ledger = data.ledger;
+        }
+        console.log(`🐘 Hydrated Auction DB from PostgreSQL: ${this.teams.size} teams, ${this.players.size} players, ${this.ledger.length} ledger bids.`);
+    }
     loadOrSeedDatabase() {
         this.teams.clear();
         this.players.clear();
         this.ledger = [];
+        if (fs_1.default.existsSync(this.sessionFilePath)) {
+            try {
+                const raw = fs_1.default.readFileSync(this.sessionFilePath, 'utf8');
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    this.session = { ...this.session, ...parsed };
+                }
+            }
+            catch (err) {
+                console.error('Failed to load session from disk:', err);
+            }
+        }
         // 1. Restore teams from disk if available, otherwise seed default franchises
         if (fs_1.default.existsSync(this.teamsFilePath)) {
             try {
@@ -451,6 +531,7 @@ class DatabaseManager {
         this.teams.clear();
         this.players.clear();
         this.ledger = [];
+        this.pgStore.clearLedger();
         for (const team of this.getSeededTeams()) {
             this.teams.set(team.id, team);
         }
