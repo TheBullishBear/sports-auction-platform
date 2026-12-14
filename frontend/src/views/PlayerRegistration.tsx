@@ -96,8 +96,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
   const [contactNumber, setContactNumber] = useState('');
   const [villageName, setVillageName] = useState('');
   const [role, setRole] = useState<PlayerRole>('All-Rounder');
-  const [battingStyle, setBattingStyle] = useState('Right-hand bat');
-  const [bowlingStyle, setBowlingStyle] = useState('Right-arm fast-medium');
+  const [battingStyle, setBattingStyle] = useState('Right handed');
+  const [bowlingStyle, setBowlingStyle] = useState('Right handed');
   const [avatarUrl, setAvatarUrl] = useState('');
 
   // UI feedback states
@@ -187,8 +187,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     setContactNumber('');
     setVillageName('');
     setRole('All-Rounder');
-    setBattingStyle('Right-hand bat');
-    setBowlingStyle('Right-arm fast-medium');
+    setBattingStyle('Right handed');
+    setBowlingStyle('Right handed');
     setAvatarUrl('');
     setRegisteredPlayer(null);
     setErrorMsg(null);
@@ -221,7 +221,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
             live auction pool.
           </p>
 
-          {/* Official Auction Pass / Lot Ticket */}
+          {/* Official Registration Pass */}
           <div className="mt-8 max-w-lg mx-auto p-6 rounded-2xl bg-slate-950/90 border border-slate-800 shadow-xl text-left relative overflow-hidden">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-800">
               <div className="flex items-center gap-3.5">
@@ -243,15 +243,6 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     </span>
                   </div>
                 </div>
-              </div>
-
-              <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                  Auction Lot
-                </span>
-                <span className="font-display font-black text-2xl text-amber-400">
-                  #{registeredPlayer.orderIndex}
-                </span>
               </div>
             </div>
 
@@ -295,7 +286,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                   Batting Style
                 </span>
                 <span className="font-semibold text-slate-300">
-                  {registeredPlayer.stats.battingStyle || 'Right-hand bat'}
+                  {registeredPlayer.stats.battingStyle || 'Right handed'}
                 </span>
               </div>
               <div>
@@ -303,7 +294,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                   Bowling Style
                 </span>
                 <span className="font-semibold text-slate-300">
-                  {registeredPlayer.stats.bowlingStyle || 'None'}
+                  {registeredPlayer.stats.bowlingStyle || 'Right handed'}
                 </span>
               </div>
             </div>
@@ -697,8 +688,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     onChange={(e) => setBattingStyle(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-400"
                   >
-                    <option value="Right-hand bat">Right-hand bat</option>
-                    <option value="Left-hand bat">Left-hand bat</option>
+                    <option value="Right handed">Right handed</option>
+                    <option value="Left handed">Left handed</option>
                   </select>
                 </div>
 
@@ -712,13 +703,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     onChange={(e) => setBowlingStyle(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-400"
                   >
-                    <option value="Right-arm fast">Right-arm fast</option>
-                    <option value="Right-arm fast-medium">Right-arm fast-medium</option>
-                    <option value="Right-arm off-spin">Right-arm off-spin</option>
-                    <option value="Right-arm leg-spin">Right-arm leg-spin</option>
-                    <option value="Left-arm fast">Left-arm fast</option>
-                    <option value="Left-arm orthodox spinner">Left-arm orthodox spinner</option>
-                    <option value="None">None (Pure Batter / Keeper)</option>
+                    <option value="Right handed">Right handed</option>
+                    <option value="Left handed">Left handed</option>
                   </select>
                 </div>
               </div>
@@ -740,11 +726,11 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 className="flex-1 max-w-md py-3.5 px-6 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-black text-sm uppercase tracking-wider transition-all shadow-xl shadow-amber-500/25 disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
-                  <span>Registering into Pool...</span>
+                  <span>Submitting...</span>
                 ) : (
                   <>
                     <FileCheck2 className="w-5 h-5 fill-slate-950" />
-                    <span>Complete Registration & Enter Pool</span>
+                    <span>Submit</span>
                   </>
                 )}
               </button>
