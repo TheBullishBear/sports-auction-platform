@@ -92,7 +92,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
 
   // Streamlined Form State (Per User Requirements)
   const [name, setName] = useState('');
-  const [age, setAge] = useState<number | ''>(24);
+  const [age, setAge] = useState<number | ''>('');
   const [contactNumber, setContactNumber] = useState('');
   const [villageName, setVillageName] = useState('');
   const [role, setRole] = useState<PlayerRole>('All-Rounder');
@@ -183,7 +183,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
 
   const handleResetForm = () => {
     setName('');
-    setAge(24);
+    setAge('');
     setContactNumber('');
     setVillageName('');
     setRole('All-Rounder');
@@ -200,6 +200,10 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       <div className="max-w-4xl mx-auto px-4 py-12 animate-fade-in">
         <div className="rounded-3xl bg-slate-900 border border-emerald-500/40 p-8 shadow-2xl relative overflow-hidden text-center">
           <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+
+          <h1 className="font-display font-black text-xl sm:text-2xl text-amber-400 tracking-wide mb-5">
+            Shree Dombivli K.V.O seva Samaj
+          </h1>
 
           {/* Success Check Badge */}
           <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20 animate-bounce-subtle">
@@ -348,6 +352,9 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 border border-amber-500/30 shadow-2xl">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2">
+            <h2 className="font-display font-black text-xl sm:text-2xl text-amber-400 tracking-wide">
+              Shree Dombivli K.V.O seva Samaj
+            </h2>
             <div className="flex items-center flex-wrap gap-2">
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono font-black uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
@@ -366,9 +373,6 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                   {activeTournament.category} Division
                 </span>
               )}
-              <span className="text-xs text-slate-400 font-mono">
-                {activeTournament ? `Season ${activeTournament.season}` : 'Season 2026 Official Lot Registry'}
-              </span>
             </div>
             <h1 className="font-display font-black text-3xl sm:text-4xl text-white tracking-tight">
               {activeTournament
@@ -532,7 +536,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Rohan Sharma"
+                    placeholder="First Middle Last Name"
                     className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
                   />
                 </div>
@@ -541,7 +545,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 <div>
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Age (Years) *</span>
+                    <span>AGE (14 years &amp; above only) *</span>
                   </label>
                   <input
                     type="number"
@@ -550,8 +554,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     max={55}
                     value={age}
                     onChange={(e) => setAge(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="e.g. 24"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400"
+                    placeholder="AGE (14 years & above only)"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400 placeholder:text-slate-500 placeholder:font-sans placeholder:font-normal placeholder:text-xs"
                   />
                 </div>
 
@@ -566,8 +570,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     required
                     value={contactNumber}
                     onChange={(e) => setContactNumber(e.target.value)}
-                    placeholder="e.g. +91 98765 43210"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400"
+                    placeholder="Enter your WhatsApp number"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400 placeholder:text-slate-500 placeholder:font-sans placeholder:font-normal"
                   />
                 </div>
 
@@ -582,7 +586,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     required
                     value={villageName}
                     onChange={(e) => setVillageName(e.target.value)}
-                    placeholder="e.g. Rampur, Kheda"
+                    placeholder="E.g. KODAY"
                     className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
                   />
                 </div>
@@ -594,7 +598,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
                 <Camera className="w-4 h-4 text-amber-400" />
                 <h3 className="font-display font-bold text-sm uppercase tracking-wider text-white">
-                  2. Player Photo
+                  2. Player Photo <span className="text-amber-300 font-normal normal-case text-xs">(Clear face photo should be added)</span>
                 </h3>
               </div>
 
