@@ -42,6 +42,90 @@ interface PlayerRegistrationProps {
   onNavigate?: (view: 'admin' | 'franchise' | 'public' | 'register') => void;
 }
 
+const renderRoleIcon = (role: PlayerRole) => {
+  if (role === 'Batter') {
+    return (
+      <div className="w-8 h-8 flex items-center justify-center text-2xl leading-none mb-1.5" aria-hidden="true">
+        🏏
+      </div>
+    );
+  }
+
+  if (role === 'Bowler') {
+    return (
+      <svg viewBox="0 0 64 64" className="w-8 h-8 mb-1.5 drop-shadow-md" aria-hidden="true">
+        <defs>
+          <radialGradient id="tennisBallGrad" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#f3ff9e" />
+            <stop offset="45%" stopColor="#a3e635" />
+            <stop offset="85%" stopColor="#65a30d" />
+            <stop offset="100%" stopColor="#365314" />
+          </radialGradient>
+          <clipPath id="tennisBallClip">
+            <circle cx="32" cy="32" r="26" />
+          </clipPath>
+        </defs>
+        <circle cx="32" cy="32" r="26" fill="url(#tennisBallGrad)" stroke="#3f6212" strokeWidth="1.5" />
+        <g clipPath="url(#tennisBallClip)" fill="none" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="round" opacity="0.95">
+          <path d="M 14 8 C 28 20, 28 44, 14 56" />
+          <path d="M 50 8 C 36 20, 36 44, 50 56" />
+        </g>
+        <ellipse cx="23" cy="20" rx="6" ry="3.5" transform="rotate(-30 23 20)" fill="#ffffff" opacity="0.35" />
+      </svg>
+    );
+  }
+
+  if (role === 'All-Rounder') {
+    return (
+      <svg viewBox="0 0 64 64" className="w-8 h-8 mb-1.5 drop-shadow-md" aria-hidden="true">
+        {/* Tilted Cricket Bat */}
+        <g transform="rotate(-35 32 32)">
+          <rect x="28" y="4" width="6" height="16" rx="2" fill="#38bdf8" stroke="#0284c7" strokeWidth="1.5" />
+          <rect x="23" y="19" width="16" height="36" rx="4" fill="#f59e0b" stroke="#b45309" strokeWidth="1.8" />
+          <line x1="31" y1="21" x2="31" y2="53" stroke="#fde68a" strokeWidth="1.8" opacity="0.7" />
+        </g>
+        {/* Tennis Ball */}
+        <circle cx="45" cy="43" r="12" fill="#a3e635" stroke="#3f6212" strokeWidth="1.6" />
+        <path d="M 38 35 C 43 40, 43 46, 38 51" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+        <path d="M 52 35 C 47 40, 47 46, 52 51" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+        {/* Dual Impact Spark */}
+        <path d="M 16 14 L 18 19 L 23 20 L 18 22 L 16 27 L 14 22 L 9 20 L 14 19 Z" fill="#fde047" />
+      </svg>
+    );
+  }
+
+  // Wicketkeeper: Pro Cricket Keeping Gloves with padded palm & thumb webbing
+  return (
+    <svg viewBox="0 0 64 64" className="w-8 h-8 mb-1.5 drop-shadow-md" aria-hidden="true">
+      {/* Left Keeping Glove (back/offset) */}
+      <g transform="translate(-4, 2) rotate(-8 26 34)">
+        <path
+          d="M 16 44 L 14 24 C 14 21 17 20 18 23 L 19 29 L 20 17 C 20 14 23 14 23.5 17 L 24 27 L 25.5 16 C 26 13 29 13.5 29 17 L 29 27 L 31 19 C 31.5 16 34.5 16.5 34.5 20 L 34 36 C 36 33 39 34 39 37 C 39 40 35 44 32 46 L 31 53 L 17 53 Z"
+          fill="#1e293b"
+          stroke="#38bdf8"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <rect x="17" y="47" width="14" height="6" rx="2" fill="#0284c7" />
+      </g>
+      {/* Right Keeping Glove (front) */}
+      <g transform="translate(8, 3) rotate(10 38 34)">
+        <path
+          d="M 24 46 C 21 44 18 39 18 36 C 18 33 21 32 23 35 L 23 20 C 23 16.5 26 16 26.5 19 L 28 27 L 28.5 16.5 C 29 13.5 32 13.5 32.5 16.5 L 33 27 L 34.5 17 C 35 14 38 14.5 38 17.5 L 38 29 L 39.5 23 C 40.5 20 43.5 21 43 24 L 41 44 L 40 53 L 25 53 Z"
+          fill="#0f172a"
+          stroke="#f59e0b"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        {/* Palm Cushion */}
+        <ellipse cx="32" cy="36" rx="5.5" ry="6.5" fill="#1e293b" stroke="#fbbf24" strokeWidth="1.2" />
+        {/* Wrist Cuff */}
+        <rect x="25" y="47" width="15" height="6" rx="2" fill="#f59e0b" />
+      </g>
+    </svg>
+  );
+};
+
 export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNavigate }) => {
   const { snapshot, addNewPlayer, formatCurrency, isEffectiveAdmin } = useAuction();
   const { tournaments, currentTournament } = useCricket();
@@ -653,10 +737,10 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {(
                     [
-                      { role: 'Batter', emoji: '🏏', desc: 'Top/Middle Order' },
-                      { role: 'Bowler', emoji: '⚡', desc: 'Pace/Spin Attack' },
-                      { role: 'All-Rounder', emoji: '⭐', desc: 'Dual Impact' },
-                      { role: 'Wicketkeeper', emoji: '🧤', desc: 'Keeper-Batter' },
+                      { role: 'Batter', desc: 'Top/Middle Order' },
+                      { role: 'Bowler', desc: 'Pace/Spin Attack' },
+                      { role: 'All-Rounder', desc: 'Dual Impact' },
+                      { role: 'Wicketkeeper', desc: 'Keeper-Batter' },
                     ] as const
                   ).map((item) => {
                     const isSelected = role === item.role;
@@ -671,7 +755,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                             : 'bg-slate-800/60 border-slate-700 hover:border-slate-600 hover:bg-slate-800'
                         }`}
                       >
-                        <div className="text-2xl mb-1">{item.emoji}</div>
+                        {renderRoleIcon(item.role)}
                         <div
                           className={`font-display font-black text-xs uppercase tracking-wider ${
                             isSelected ? 'text-amber-300' : 'text-white'
