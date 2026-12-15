@@ -604,22 +604,14 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
 
               <div>
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-                  Photo (Upload File or Paste Image URL) *
+                  Upload Photo *
                 </label>
 
-                <div className="flex flex-col sm:flex-row items-center gap-3">
-                  <input
-                    type="text"
-                    value={avatarUrl.startsWith('data:') ? 'Local file uploaded' : avatarUrl}
-                    onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="Paste image URL (https://...)"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-amber-400 truncate placeholder:text-slate-500"
-                  />
-
+                <div className="flex items-center gap-3 flex-wrap">
                   {/* Local file upload button */}
                   <label className="cursor-pointer px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-2 shrink-0 transition-all">
                     <Upload className="w-4 h-4 text-amber-400" />
-                    <span>Upload</span>
+                    <span>{avatarUrl ? 'Change Photo' : 'Upload'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -627,6 +619,19 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                       onChange={handleFileUpload}
                     />
                   </label>
+
+                  {avatarUrl && (
+                    <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                      <img
+                        src={avatarUrl}
+                        alt="Uploaded preview"
+                        className="w-8 h-8 rounded-lg object-cover border border-emerald-400/50"
+                      />
+                      <span className="text-xs font-semibold text-emerald-300">
+                        Photo uploaded
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
