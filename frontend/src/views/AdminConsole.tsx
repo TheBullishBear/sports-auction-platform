@@ -1323,7 +1323,10 @@ export const AdminConsole: React.FC = () => {
                                 <span className="text-amber-300 font-semibold">📍 {p.villageName || p.city}</span>
                               )}
                               {p.contactNumber && (
-                                <span className="text-emerald-400 font-mono font-semibold">📞 {p.contactNumber}</span>
+                                <span className="text-emerald-400 font-mono font-semibold">
+                                  📞 {p.contactNumber}
+                                  {p.alternateNumber ? ` / ${p.alternateNumber}` : ''}
+                                </span>
                               )}
                               <span>• {p.stats.battingStyle || p.stats.highlights || `${p.stats.matches} Matches`}</span>
                             </div>

@@ -402,6 +402,7 @@ io.on('connection', (socket: Socket) => {
         name: string;
         age?: number;
         contactNumber?: string;
+        alternateNumber?: string;
         email?: string;
         city?: string;
         villageName?: string;

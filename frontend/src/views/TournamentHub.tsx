@@ -641,7 +641,10 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                       {p.contactNumber && (
                         <div className="text-[11px] text-emerald-400 font-mono flex items-center gap-1 mt-0.5">
                           <Phone className="w-3 h-3 shrink-0" />
-                          <span>{p.contactNumber}</span>
+                          <span>
+                            {p.contactNumber}
+                            {p.alternateNumber ? ` / ${p.alternateNumber}` : ''}
+                          </span>
                         </div>
                       )}
                     </div>

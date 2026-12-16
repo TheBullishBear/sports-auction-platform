@@ -468,6 +468,7 @@ export class AuctionStateMachine {
       name: string;
       age?: number;
       contactNumber?: string;
+      alternateNumber?: string;
       email?: string;
       city?: string;
       villageName?: string;

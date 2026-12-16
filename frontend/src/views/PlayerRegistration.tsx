@@ -179,6 +179,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
   const [name, setName] = useState('');
   const [age, setAge] = useState<number | ''>('');
   const [contactNumber, setContactNumber] = useState('');
+  const [alternateNumber, setAlternateNumber] = useState('');
   const [villageName, setVillageName] = useState('');
   const [role, setRole] = useState<PlayerRole>('All-Rounder');
   const [battingStyle, setBattingStyle] = useState('Right handed');
@@ -217,12 +218,18 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       setErrorMsg('Full Name is required.');
       return;
     }
-    if (!age || Number(age) < 14 || Number(age) > 55) {
-      setErrorMsg('Please enter a valid age between 14 and 55 years.');
+    if (!age || Number(age) < 14 || Number(age) > 95) {
+      setErrorMsg('Please enter a valid age between 14 and 95 years.');
       return;
     }
-    if (!contactNumber.trim() || contactNumber.trim().length < 8) {
-      setErrorMsg('Please enter a valid contact phone number.');
+    const cleanContact = contactNumber.trim();
+    if (!/^\d{10}$/.test(cleanContact)) {
+      setErrorMsg('Contact Number must be exactly 10 digits.');
+      return;
+    }
+    const cleanAlternate = alternateNumber.trim();
+    if (cleanAlternate && !/^\d{10}$/.test(cleanAlternate)) {
+      setErrorMsg('Alternate Number must be exactly 10 digits.');
       return;
     }
     if (!villageName.trim()) {
@@ -233,9 +240,10 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     setIsSubmitting(true);
     try {
       const payload = {
-        name: name.trim(),
+        name: name.trim().toUpperCase(),
         age: Number(age),
-        contactNumber: contactNumber.trim(),
+        contactNumber: cleanContact,
+        alternateNumber: cleanAlternate || undefined,
         villageName: villageName.trim(),
         city: villageName.trim(),
         tournamentId: activeTournament?.id,
@@ -270,6 +278,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     setName('');
     setAge('');
     setContactNumber('');
+    setAlternateNumber('');
     setVillageName('');
     setRole('All-Rounder');
     setBattingStyle('Right handed');
@@ -286,8 +295,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
         <div className="rounded-3xl bg-slate-900 border border-emerald-500/40 p-8 shadow-2xl relative overflow-hidden text-center">
           <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
-          <h1 className="font-display font-black text-xl sm:text-2xl text-amber-400 tracking-wide mb-5">
-            Shree Dombivli K.V.O seva Samaj
+          <h1 className="font-display font-black text-[26px] sm:text-[30px] leading-tight text-amber-400 tracking-wide mb-5 uppercase">
+            SHREE DOMBIVLI K.V.O SEVA SAMAJ (YUVAPANKH)
           </h1>
 
           {/* Success Check Badge */}
@@ -302,7 +311,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
           <h2 className="font-display font-black text-3xl text-white mt-3">
             Registration Confirmed!
           </h2>
-          <p className="text-sm text-slate-300 mt-1 max-w-lg mx-auto">
+          <p className="text-[20px] leading-relaxed text-slate-300 mt-2 max-w-2xl mx-auto">
             <strong>{registeredPlayer.name}</strong> has been enrolled into{' '}
             <strong className="text-amber-300">
               {registeredPlayer.tournamentName || activeTournament?.name || 'the 2026 Premier League'}
@@ -348,21 +357,23 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               )}
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                  Base Price
-                </span>
-                <span className="font-mono font-black text-emerald-400 text-sm">
-                  {formatCurrency(registeredPlayer.basePrice)}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-500 block">
                   Contact Number
                 </span>
                 <span className="font-mono font-bold text-white text-xs">
                   {registeredPlayer.contactNumber || 'On Record'}
                 </span>
               </div>
-              <div className="col-span-2">
+              {registeredPlayer.alternateNumber && (
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">
+                    Alternate Number
+                  </span>
+                  <span className="font-mono font-bold text-white text-xs">
+                    {registeredPlayer.alternateNumber}
+                  </span>
+                </div>
+              )}
+              <div className={registeredPlayer.alternateNumber ? '' : 'col-span-2'}>
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
                   Village Name
                 </span>
@@ -437,8 +448,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 border border-amber-500/30 shadow-2xl">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2">
-            <h2 className="font-display font-black text-xl sm:text-2xl text-amber-400 tracking-wide">
-              Shree Dombivli K.V.O seva Samaj
+            <h2 className="font-display font-black text-[26px] sm:text-[30px] leading-tight text-amber-400 tracking-wide uppercase">
+              SHREE DOMBIVLI K.V.O SEVA SAMAJ (YUVAPANKH)
             </h2>
             <div className="flex items-center flex-wrap gap-2">
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono font-black uppercase tracking-wider flex items-center gap-1.5">
@@ -614,15 +625,15 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 {/* Full Name */}
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                    Player Full Name *
+                    Player Full Name (Enter in Capital letters) *
                   </label>
                   <input
                     type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="First Middle Last Name"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
+                    onChange={(e) => setName(e.target.value.toUpperCase())}
+                    placeholder="FIRST MIDDLE LAST NAME"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold uppercase focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
                   />
                 </div>
 
@@ -636,7 +647,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     type="number"
                     required
                     min={14}
-                    max={55}
+                    max={95}
                     value={age}
                     onChange={(e) => setAge(e.target.value === '' ? '' : Number(e.target.value))}
                     placeholder="AGE (14 years & above only)"
@@ -648,20 +659,37 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 <div>
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Contact Number *</span>
+                    <span>Contact Number (add WhatsApp number) *</span>
                   </label>
                   <input
                     type="tel"
+                    inputMode="numeric"
                     required
                     value={contactNumber}
-                    onChange={(e) => setContactNumber(e.target.value)}
-                    placeholder="Enter your WhatsApp number"
+                    onChange={(e) => setContactNumber(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Enter 10-digit WhatsApp number"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400 placeholder:text-slate-500 placeholder:font-sans placeholder:font-normal"
+                  />
+                </div>
+
+                {/* Alternate Number */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Alternate Number</span>
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    value={alternateNumber}
+                    onChange={(e) => setAlternateNumber(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Enter 10-digit alternate number"
                     className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400 placeholder:text-slate-500 placeholder:font-sans placeholder:font-normal"
                   />
                 </div>
 
                 {/* Village Name */}
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-amber-400" />
                     <span>Village Name *</span>
@@ -733,7 +761,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               {/* Primary Role Selector (Big Cards) */}
               <div>
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-                  Select Playing Role *
+                  Select Playing Role * (Select only 1)
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {(

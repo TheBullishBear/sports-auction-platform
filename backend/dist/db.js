@@ -201,6 +201,7 @@ class DatabaseManager {
             name: data.name.trim(),
             age: data.age ? Number(data.age) : undefined,
             contactNumber: data.contactNumber ? data.contactNumber.trim() : undefined,
+            alternateNumber: data.alternateNumber ? data.alternateNumber.trim() : undefined,
             email: data.email ? data.email.trim() : undefined,
             city: resolvedCity,
             villageName: resolvedVillage,
