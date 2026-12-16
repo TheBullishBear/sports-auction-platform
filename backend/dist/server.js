@@ -19,7 +19,7 @@ app.use((0, cors_1.default)({
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
 }));
-app.use(express_1.default.json({ limit: '10mb' }));
+app.use(express_1.default.json({ limit: '15mb' }));
 // Serve frontend static production build if available
 const frontendDist = path_1.default.join(__dirname, '..', '..', 'frontend', 'dist');
 app.use(express_1.default.static(frontendDist));
@@ -34,6 +34,7 @@ const io = new socket_io_1.Server(server, {
         origin: '*',
         methods: ['GET', 'POST'],
     },
+    maxHttpBufferSize: 15 * 1024 * 1024, // 15 MB to support snapshots with player photos
     pingInterval: 10000,
     pingTimeout: 5000,
     transports: ['websocket', 'polling'],

@@ -24,6 +24,7 @@ import {
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
 import { Player, PlayerRole } from '../types';
+import { compressImageFile } from '../utils/imageUtils';
 
 const getTournamentIdFromUrl = (): string => {
   if (typeof window === 'undefined') return '';
@@ -196,15 +197,15 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
-      if (base64) setAvatarUrl(base64);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 480, 0.82);
+      setAvatarUrl(compressed);
+    } catch {
+      setErrorMsg('Could not read the selected image. Please try another photo.');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

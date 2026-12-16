@@ -44,6 +44,7 @@ import { Player, Team } from '../types';
 import { PlayerHeroCard } from '../components/PlayerHeroCard';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
+import { compressImageFile } from '../utils/imageUtils';
 
 export const AdminConsole: React.FC = () => {
   const {
@@ -424,15 +425,13 @@ export const AdminConsole: React.FC = () => {
     setPlayerBasePrice(p.basePrice);
   };
 
-  const handleEditPlayerPhotoUpload = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
-      if (base64) {
-        setPlayerAvatarUrl(base64);
-      }
-    };
-    reader.readAsDataURL(file);
+  const handleEditPlayerPhotoUpload = async (file: File) => {
+    try {
+      const compressed = await compressImageFile(file, 480, 0.82);
+      setPlayerAvatarUrl(compressed);
+    } catch {
+      showFeedback('Failed to read selected photo');
+    }
   };
 
   const handleSavePlayer = async (e?: React.FormEvent) => {
@@ -484,15 +483,13 @@ export const AdminConsole: React.FC = () => {
     }
   };
 
-  const handlePlayerPhotoUpload = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
-      if (base64) {
-        setNewPlayerAvatarUrl(base64);
-      }
-    };
-    reader.readAsDataURL(file);
+  const handlePlayerPhotoUpload = async (file: File) => {
+    try {
+      const compressed = await compressImageFile(file, 480, 0.82);
+      setNewPlayerAvatarUrl(compressed);
+    } catch {
+      showFeedback('Failed to read selected photo');
+    }
   };
 
   const resetNewPlayerForm = () => {

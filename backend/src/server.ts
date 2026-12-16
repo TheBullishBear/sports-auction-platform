@@ -18,7 +18,7 @@ app.use(
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
   })
 );
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 // Serve frontend static production build if available
 const frontendDist = path.join(__dirname, '..', '..', 'frontend', 'dist');
@@ -36,6 +36,7 @@ const io = new Server(server, {
     origin: '*',
     methods: ['GET', 'POST'],
   },
+  maxHttpBufferSize: 15 * 1024 * 1024, // 15 MB to support snapshots with player photos
   pingInterval: 10000,
   pingTimeout: 5000,
   transports: ['websocket', 'polling'],

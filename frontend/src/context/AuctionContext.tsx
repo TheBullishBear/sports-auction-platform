@@ -384,6 +384,13 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const getApiBase = () => {
+    if (typeof window === 'undefined') return '';
+    return window.location.port === '5173'
+      ? `${window.location.protocol}//${window.location.hostname}:4000`
+      : '';
+  };
+
   const updatePlayer = useCallback(
     async (
       playerId: string,
@@ -398,14 +405,28 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         avatarUrl?: string;
       }
     ) => {
-      if (!socketRef.current) return { success: false, message: 'Socket not connected' };
-      return new Promise<{ success: boolean; message: string }>((resolve) => {
-        socketRef.current?.emit(
-          'auctioneer:update_player',
-          { playerId, ...updates },
-          resolve
-        );
-      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const res = await fetch(`${getApiBase()}/api/players/${encodeURIComponent(playerId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates),
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        return data;
+      } catch (err: any) {
+        return {
+          success: false,
+          message:
+            err?.name === 'AbortError'
+              ? 'Request timed out. Please check your connection and try again.'
+              : err?.message || 'Failed to update player',
+        };
+      } finally {
+        clearTimeout(timer);
+      }
     },
     []
   );
@@ -427,10 +448,34 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       avatarUrl?: string;
       stats?: any;
     }) => {
-      if (!socketRef.current) return { success: false, message: 'Socket not connected' };
-      return new Promise<{ success: boolean; message: string; player?: Player }>((resolve) => {
-        socketRef.current?.emit('auctioneer:add_player', data, resolve);
-      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const res = await fetch(`${getApiBase()}/api/players`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          return {
+            success: false,
+            message: `Server error (${res.status}): ${text || 'Please try again.'}`,
+          };
+        }
+        return await res.json();
+      } catch (err: any) {
+        return {
+          success: false,
+          message:
+            err?.name === 'AbortError'
+              ? 'Registration timed out. If uploading a large photo, please try again.'
+              : err?.message || 'Unable to connect to server. Please try again.',
+        };
+      } finally {
+        clearTimeout(timer);
+      }
     },
     []
   );
