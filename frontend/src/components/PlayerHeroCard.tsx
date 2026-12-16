@@ -3,6 +3,8 @@ import { Globe, Plane, Award, BarChart3, TrendingUp, ShieldAlert, MapPin, Trophy
 import { Player, Team } from '../types';
 import { useAuction } from '../context/AuctionContext';
 
+import { formatTournamentName } from '../utils/tournamentUtils';
+
 interface PlayerHeroCardProps {
   player: Player | null;
   highBidderTeam: Team | null;
@@ -90,7 +92,7 @@ export const PlayerHeroCard: React.FC<PlayerHeroCardProps> = ({
             {player.tournamentName && (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/10 border border-sky-500/30 text-sky-300 flex items-center gap-1">
                 <Trophy className="w-3 h-3 text-sky-400" />
-                {player.tournamentName}
+                {formatTournamentName(player.tournamentName)}
               </span>
             )}
           </div>

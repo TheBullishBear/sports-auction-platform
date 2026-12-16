@@ -454,8 +454,19 @@ class DatabaseManager {
         }
         if (data.playersInitialized) {
             this.players.clear();
+            let normalizedAny = false;
             for (const player of data.players) {
+                if (player.tournamentName && /rajhans cup/i.test(player.tournamentName)) {
+                    const nextName = player.tournamentName.replace(/rajhans cup/gi, 'RAJHANS CUP');
+                    if (nextName !== player.tournamentName) {
+                        player.tournamentName = nextName;
+                        normalizedAny = true;
+                    }
+                }
                 this.players.set(player.id, player);
+            }
+            if (normalizedAny) {
+                await this.pgStore.syncPlayersNow(this.getAllPlayers());
             }
             try {
                 fs_1.default.writeFileSync(this.playersFilePath, JSON.stringify(this.getAllPlayers(), null, 2), 'utf8');

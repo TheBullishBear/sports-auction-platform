@@ -45,6 +45,7 @@ import { PlayerHeroCard } from '../components/PlayerHeroCard';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
 import { compressImageFile } from '../utils/imageUtils';
+import { formatTournamentName } from '../utils/tournamentUtils';
 
 export const AdminConsole: React.FC = () => {
   const {
@@ -1214,7 +1215,7 @@ export const AdminConsole: React.FC = () => {
                   <option value="ALL">All Tournaments</option>
                   {tournaments.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name}
+                      {formatTournamentName(t.name)}
                     </option>
                   ))}
                 </select>
@@ -1317,7 +1318,7 @@ export const AdminConsole: React.FC = () => {
                             </div>
                             <div className="flex items-center flex-wrap gap-2 text-[10px] text-slate-400">
                               {p.tournamentName && (
-                                <span className="text-sky-300 font-bold">🏆 {p.tournamentName}</span>
+                                <span className="text-sky-300 font-bold">🏆 {formatTournamentName(p.tournamentName)}</span>
                               )}
                               {(p.villageName || p.city) && (
                                 <span className="text-amber-300 font-semibold">📍 {p.villageName || p.city}</span>
@@ -1453,7 +1454,7 @@ export const AdminConsole: React.FC = () => {
                       )}
                       {p.tournamentName && (
                         <div className="text-[9px] text-sky-300 font-bold truncate mt-0.5">
-                          🏆 {p.tournamentName}
+                          🏆 {formatTournamentName(p.tournamentName)}
                         </div>
                       )}
                       {p.contactNumber && (
@@ -2119,7 +2120,7 @@ export const AdminConsole: React.FC = () => {
                     <option value="">Unassigned / General Pool</option>
                     {tournaments.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.name}
+                        {formatTournamentName(t.name)}
                       </option>
                     ))}
                   </select>

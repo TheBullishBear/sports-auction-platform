@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   UserPlus,
   Camera,
@@ -20,11 +20,14 @@ import {
   Check,
   MapPin,
   Trophy,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
 import { Player, PlayerRole } from '../types';
 import { compressImageFile } from '../utils/imageUtils';
+import { formatTournamentName } from '../utils/tournamentUtils';
 
 const getTournamentIdFromUrl = (): string => {
   if (typeof window === 'undefined') return '';
@@ -187,10 +190,55 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
   const [avatarUrl, setAvatarUrl] = useState('');
 
   // UI feedback states
+  type ValidationField = 'name' | 'age' | 'contactNumber' | 'alternateNumber' | 'villageName' | null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<ValidationField>(null);
+  const [showErrorPopup, setShowErrorPopup] = useState(false);
   const [registeredPlayer, setRegisteredPlayer] = useState<Player | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const ageInputRef = useRef<HTMLInputElement>(null);
+  const contactInputRef = useRef<HTMLInputElement>(null);
+  const alternateInputRef = useRef<HTMLInputElement>(null);
+  const villageInputRef = useRef<HTMLInputElement>(null);
+
+  const focusField = (field: ValidationField) => {
+    if (!field) return;
+    const refMap: Record<Exclude<ValidationField, null>, React.RefObject<HTMLInputElement | null>> = {
+      name: nameInputRef,
+      age: ageInputRef,
+      contactNumber: contactInputRef,
+      alternateNumber: alternateInputRef,
+      villageName: villageInputRef,
+    };
+    const target = refMap[field].current;
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => target.focus(), 120);
+    }
+  };
+
+  const triggerError = (field: ValidationField, message: string) => {
+    setErrorField(field);
+    setErrorMsg(message);
+    setShowErrorPopup(true);
+  };
+
+  const clearFieldError = (field: Exclude<ValidationField, null>) => {
+    if (errorField === field) {
+      setErrorField(null);
+      setErrorMsg(null);
+    }
+  };
+
+  const getInputClassName = (field: Exclude<ValidationField, null>, extra = '') =>
+    `w-full px-4 py-3 rounded-xl border text-white transition-all focus:outline-none ${extra} ${
+      errorField === field
+        ? 'bg-rose-950/40 border-rose-500 ring-2 ring-rose-500/40 focus:border-rose-400 placeholder:text-rose-300/60'
+        : 'bg-slate-800 border-slate-700 focus:border-amber-400 placeholder:text-slate-500'
+    }`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(registrationUrl);
@@ -212,28 +260,30 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setErrorField(null);
+    setShowErrorPopup(false);
 
     // Validation
     if (!name.trim()) {
-      setErrorMsg('Full Name is required.');
+      triggerError('name', 'Player Full Name is required.');
       return;
     }
-    if (!age || Number(age) < 14 || Number(age) > 95) {
-      setErrorMsg('Please enter a valid age between 14 and 95 years.');
+    if (age === '' || Number(age) < 14 || Number(age) > 95) {
+      triggerError('age', 'Please enter a valid age between 14 and 95 years.');
       return;
     }
     const cleanContact = contactNumber.trim();
     if (!/^\d{10}$/.test(cleanContact)) {
-      setErrorMsg('Contact Number must be exactly 10 digits.');
+      triggerError('contactNumber', 'Contact Number must be exactly 10 digits.');
       return;
     }
     const cleanAlternate = alternateNumber.trim();
     if (cleanAlternate && !/^\d{10}$/.test(cleanAlternate)) {
-      setErrorMsg('Alternate Number must be exactly 10 digits.');
+      triggerError('alternateNumber', 'Alternate Number must be exactly 10 digits.');
       return;
     }
     if (!villageName.trim()) {
-      setErrorMsg('Village Name is required.');
+      triggerError('villageName', 'Village Name is required.');
       return;
     }
 
@@ -247,7 +297,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
         villageName: villageName.trim(),
         city: villageName.trim(),
         tournamentId: activeTournament?.id,
-        tournamentName: activeTournament?.name,
+        tournamentName: activeTournament?.name ? formatTournamentName(activeTournament.name) : undefined,
         country: 'India',
         isOverseas: false,
         role,
@@ -265,10 +315,10 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       if (res.success && res.player) {
         setRegisteredPlayer(res.player);
       } else {
-        setErrorMsg(res.message || 'Failed to register player. Please try again.');
+        triggerError(null, res.message || 'Failed to register player. Please try again.');
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'An unexpected error occurred during registration.');
+      triggerError(null, err.message || 'An unexpected error occurred during registration.');
     } finally {
       setIsSubmitting(false);
     }
@@ -286,6 +336,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     setAvatarUrl('');
     setRegisteredPlayer(null);
     setErrorMsg(null);
+    setErrorField(null);
+    setShowErrorPopup(false);
   };
 
   // SUCCESS CONFIRMATION SCREEN
@@ -296,7 +348,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
           <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
           <h1 className="font-display font-black text-[26px] sm:text-[30px] leading-tight text-amber-400 tracking-wide mb-5 uppercase">
-            SHREE DOMBIVLI K.V.O SEVA SAMAJ (YUVAPANKH)
+            SHREE DOMBIVLI K.V.O. SEVA SAMAJ (YUVAPANKH)
           </h1>
 
           {/* Success Check Badge */}
@@ -314,7 +366,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
           <p className="text-[20px] leading-relaxed text-slate-300 mt-2 max-w-2xl mx-auto">
             <strong>{registeredPlayer.name}</strong> has been enrolled into{' '}
             <strong className="text-amber-300">
-              {registeredPlayer.tournamentName || activeTournament?.name || 'the 2026 Premier League'}
+              {formatTournamentName(registeredPlayer.tournamentName || activeTournament?.name) || 'the 2026 Premier League'}
             </strong>{' '}
             live auction pool.
           </p>
@@ -351,7 +403,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                     Tournament
                   </span>
                   <span className="font-bold text-emerald-300 text-xs">
-                    {registeredPlayer.tournamentName}
+                    {formatTournamentName(registeredPlayer.tournamentName)}
                   </span>
                 </div>
               )}
@@ -449,7 +501,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2">
             <h2 className="font-display font-black text-[26px] sm:text-[30px] leading-tight text-amber-400 tracking-wide uppercase">
-              SHREE DOMBIVLI K.V.O SEVA SAMAJ (YUVAPANKH)
+              SHREE DOMBIVLI K.V.O. SEVA SAMAJ (YUVAPANKH)
             </h2>
             <div className="flex items-center flex-wrap gap-2">
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono font-black uppercase tracking-wider flex items-center gap-1.5">
@@ -472,13 +524,13 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
             </div>
             <h1 className="font-display font-black text-3xl sm:text-4xl text-white tracking-tight">
               {activeTournament
-                ? `${activeTournament.name.toUpperCase()} — REGISTRATION`
+                ? `${formatTournamentName(activeTournament.name).toUpperCase()} — REGISTRATION`
                 : 'PLAYER AUCTION REGISTRATION'}
             </h1>
             <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
               {activeTournament ? (
                 <>
-                  Official player entry form for <strong className="text-amber-300">{activeTournament.name}</strong>.
+                  Official player entry form for <strong className="text-amber-300">{formatTournamentName(activeTournament.name)}</strong>.
                   Registered players are instantly synchronized to this tournament's auction pool.
                 </>
               ) : (
@@ -521,7 +573,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 </span>
                 {activeTournament && (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono font-bold">
-                    {activeTournament.name}
+                    {formatTournamentName(activeTournament.name)}
                   </span>
                 )}
               </div>
@@ -564,13 +616,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
             isEffectiveAdmin ? 'lg:col-span-7' : 'w-full'
           } bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6 backdrop-blur-md`}
         >
-          {errorMsg && (
-            <div className="p-4 rounded-2xl bg-rose-950/80 border border-rose-500 text-rose-200 text-xs flex items-center gap-2 shadow-lg animate-shake">
-              <span className="font-bold">Error:</span> {errorMsg}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} noValidate className="space-y-6">
             {/* Tournament Selector / Locked Tournament Banner */}
             {tournaments.length > 0 && (
               <div className="p-4 rounded-2xl bg-slate-800/60 border border-amber-500/30 space-y-2">
@@ -589,7 +635,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 {isLockedToUrlTournament && activeTournament ? (
                   <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700">
                     <span className="font-display font-bold text-sm text-white">
-                      {activeTournament.name}
+                      {formatTournamentName(activeTournament.name)}
                     </span>
                     <span className="text-[10px] font-mono text-emerald-400 font-bold uppercase">
                       Unique Form
@@ -604,7 +650,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                   >
                     {tournaments.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.name} {t.category ? `(${t.category})` : ''}
+                        {formatTournamentName(t.name)} {t.category ? `(${t.category})` : ''}
                       </option>
                     ))}
                   </select>
@@ -624,84 +670,139 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Full Name */}
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${errorField === 'name' ? 'text-rose-400' : 'text-slate-300'}`}>
                     Player Full Name (Enter in Capital letters) *
                   </label>
                   <input
+                    ref={nameInputRef}
                     type="text"
                     required
+                    aria-invalid={errorField === 'name'}
                     value={name}
-                    onChange={(e) => setName(e.target.value.toUpperCase())}
+                    onChange={(e) => {
+                      setName(e.target.value.toUpperCase());
+                      clearFieldError('name');
+                    }}
                     placeholder="FIRST MIDDLE LAST NAME"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold uppercase focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
+                    className={getInputClassName('name', 'text-sm font-semibold uppercase')}
                   />
+                  {errorField === 'name' && errorMsg && (
+                    <p className="mt-1.5 text-xs font-semibold text-rose-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Age */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-amber-400" />
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${errorField === 'age' ? 'text-rose-400' : 'text-slate-300'}`}>
+                    <Calendar className={`w-3.5 h-3.5 ${errorField === 'age' ? 'text-rose-400' : 'text-amber-400'}`} />
                     <span>AGE (14 years &amp; above only) *</span>
                   </label>
                   <input
+                    ref={ageInputRef}
                     type="number"
                     required
                     min={14}
                     max={95}
+                    aria-invalid={errorField === 'age'}
                     value={age}
-                    onChange={(e) => setAge(e.target.value === '' ? '' : Number(e.target.value))}
+                    onChange={(e) => {
+                      setAge(e.target.value === '' ? '' : Number(e.target.value));
+                      clearFieldError('age');
+                    }}
                     placeholder="AGE (14 years & above only)"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400 placeholder:text-slate-500 placeholder:font-sans placeholder:font-normal placeholder:text-xs"
+                    className={getInputClassName('age', 'font-mono text-sm font-bold placeholder:font-sans placeholder:font-normal placeholder:text-xs')}
                   />
+                  {errorField === 'age' && errorMsg && (
+                    <p className="mt-1.5 text-xs font-semibold text-rose-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Contact Number */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-amber-400" />
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${errorField === 'contactNumber' ? 'text-rose-400' : 'text-slate-300'}`}>
+                    <Phone className={`w-3.5 h-3.5 ${errorField === 'contactNumber' ? 'text-rose-400' : 'text-amber-400'}`} />
                     <span>Contact Number (add WhatsApp number) *</span>
                   </label>
                   <input
+                    ref={contactInputRef}
                     type="tel"
                     inputMode="numeric"
                     required
+                    aria-invalid={errorField === 'contactNumber'}
                     value={contactNumber}
-                    onChange={(e) => setContactNumber(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      setContactNumber(e.target.value.replace(/\D/g, ''));
+                      clearFieldError('contactNumber');
+                    }}
                     placeholder="Enter 10-digit WhatsApp number"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400 placeholder:text-slate-500 placeholder:font-sans placeholder:font-normal"
+                    className={getInputClassName('contactNumber', 'font-mono text-sm font-bold placeholder:font-sans placeholder:font-normal')}
                   />
+                  {errorField === 'contactNumber' && errorMsg && (
+                    <p className="mt-1.5 text-xs font-semibold text-rose-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Alternate Number */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-slate-400" />
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${errorField === 'alternateNumber' ? 'text-rose-400' : 'text-slate-300'}`}>
+                    <Phone className={`w-3.5 h-3.5 ${errorField === 'alternateNumber' ? 'text-rose-400' : 'text-slate-400'}`} />
                     <span>Alternate Number</span>
                   </label>
                   <input
+                    ref={alternateInputRef}
                     type="tel"
                     inputMode="numeric"
+                    aria-invalid={errorField === 'alternateNumber'}
                     value={alternateNumber}
-                    onChange={(e) => setAlternateNumber(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      setAlternateNumber(e.target.value.replace(/\D/g, ''));
+                      clearFieldError('alternateNumber');
+                    }}
                     placeholder="Enter 10-digit alternate number"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400 placeholder:text-slate-500 placeholder:font-sans placeholder:font-normal"
+                    className={getInputClassName('alternateNumber', 'font-mono text-sm font-bold placeholder:font-sans placeholder:font-normal')}
                   />
+                  {errorField === 'alternateNumber' && errorMsg && (
+                    <p className="mt-1.5 text-xs font-semibold text-rose-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Village Name */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${errorField === 'villageName' ? 'text-rose-400' : 'text-slate-300'}`}>
+                    <MapPin className={`w-3.5 h-3.5 ${errorField === 'villageName' ? 'text-rose-400' : 'text-amber-400'}`} />
                     <span>Village Name *</span>
                   </label>
                   <input
+                    ref={villageInputRef}
                     type="text"
                     required
+                    aria-invalid={errorField === 'villageName'}
                     value={villageName}
-                    onChange={(e) => setVillageName(e.target.value)}
+                    onChange={(e) => {
+                      setVillageName(e.target.value);
+                      clearFieldError('villageName');
+                    }}
                     placeholder="E.g. KODAY"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
+                    className={getInputClassName('villageName', 'text-sm font-semibold')}
                   />
+                  {errorField === 'villageName' && errorMsg && (
+                    <p className="mt-1.5 text-xs font-semibold text-rose-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -857,6 +958,20 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 )}
               </button>
             </div>
+
+            {/* Error Banner Below Submit Button */}
+            {errorMsg && (
+              <div
+                role="alert"
+                className="p-4 rounded-2xl bg-rose-950/90 border-2 border-rose-500 text-rose-100 text-xs sm:text-sm flex items-start gap-2.5 shadow-lg shadow-rose-500/20"
+              >
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-rose-300 uppercase tracking-wide">Error: </span>
+                  <span>{errorMsg}</span>
+                </div>
+              </div>
+            )}
           </form>
         </div>
 
@@ -965,7 +1080,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               </div>
 
               <div className="mt-4 pt-2 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-                <span className="truncate">{activeTournament ? activeTournament.name.toUpperCase() : 'PREMIER AUCTION • 2026 REGISTRY'}</span>
+                <span className="truncate">{activeTournament ? formatTournamentName(activeTournament.name).toUpperCase() : 'PREMIER AUCTION • 2026 REGISTRY'}</span>
                 <span className="text-emerald-400 flex items-center gap-1 font-bold shrink-0">
                   <Shield className="w-3 h-3" /> OFFICIAL ENTRY
                 </span>
@@ -974,6 +1089,62 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
           </div>
         )}
       </div>
+
+      {/* Validation Error Pop-Up Modal */}
+      {showErrorPopup && errorMsg && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reg-error-title"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-rose-500/80 p-6 shadow-2xl shadow-rose-950/50 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 id="reg-error-title" className="font-display font-black text-lg text-white">
+                    Please Check Form Details
+                  </h3>
+                  <p className="text-xs text-rose-300 font-semibold">
+                    Registration could not be submitted
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowErrorPopup(false);
+                  focusField(errorField);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                aria-label="Close error pop-up"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-100 text-sm font-medium leading-relaxed">
+              {errorMsg}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowErrorPopup(false);
+                  focusField(errorField);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display font-bold text-sm uppercase tracking-wider transition-all shadow-lg shadow-rose-500/25"
+              >
+                {errorField ? 'OK, Fix Field' : 'OK'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

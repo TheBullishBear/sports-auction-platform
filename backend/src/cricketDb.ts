@@ -118,7 +118,7 @@ export class CricketDatabaseManager {
       );
     }
 
-    // One-time seed of Rajhans Cup 2027 (Male & Female) tournaments if not yet applied
+    // One-time seed of RAJHANS CUP 2027 (Male & Female) tournaments if not yet applied
     const rajhansSeeded = await this.pgStore.getMeta('rajhans_2027_seeded');
     if (rajhansSeeded !== 'true') {
       const added = this.ensureRajhans2027Tournaments(false);
@@ -131,6 +131,35 @@ export class CricketDatabaseManager {
       await this.pgStore.setMeta('rajhans_2027_seeded', 'true');
     }
 
+    // One-time normalization to uppercase "RAJHANS CUP" on existing tournaments in Postgres
+    const rajhansCaps = await this.pgStore.getMeta('rajhans_caps_updated');
+    if (rajhansCaps !== 'true') {
+      let updated = false;
+      for (const [id, t] of this.tournaments.entries()) {
+        const normalized = t.name.replace(/rajhans cup/gi, 'RAJHANS CUP');
+        if (normalized !== t.name) {
+          this.tournaments.set(id, { ...t, name: normalized });
+          updated = true;
+        }
+      }
+      if (updated) {
+        await this.pgStore.syncCricketNow(
+          Array.from(this.tournaments.values()),
+          Array.from(this.matches.values())
+        );
+        try {
+          fs.writeFileSync(
+            this.tournamentsFilePath,
+            JSON.stringify(Array.from(this.tournaments.values()), null, 2),
+            'utf-8'
+          );
+        } catch (e) {
+          console.error('Error mirroring normalized tournaments to disk:', e);
+        }
+      }
+      await this.pgStore.setMeta('rajhans_caps_updated', 'true');
+    }
+
     console.log(
       `🏏 Hydrated Cricket DB from PostgreSQL: ${this.tournaments.size} tournaments, ${this.matches.size} matches.`
     );
@@ -140,7 +169,7 @@ export class CricketDatabaseManager {
     const defaults: Tournament[] = [
       {
         id: 'rajhans-cup-2027-male',
-        name: 'Rajhans Cup 2027 - Male',
+        name: 'RAJHANS CUP 2027 - MALE',
         season: '2027',
         category: 'Male',
         format: 'LEAGUE',
@@ -153,7 +182,7 @@ export class CricketDatabaseManager {
       },
       {
         id: 'rajhans-cup-2027-female',
-        name: 'Rajhans Cup 2027 - Female',
+        name: 'RAJHANS CUP 2027 - FEMALE',
         season: '2027',
         category: 'Female',
         format: 'LEAGUE',

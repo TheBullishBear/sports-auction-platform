@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useCricket } from '../context/CricketContext';
+import { formatTournamentName } from '../utils/tournamentUtils';
 
 export const PublicMatchCenter: React.FC = () => {
   const { currentTournament, currentMatch, isConnected } = useCricket();
@@ -46,7 +47,7 @@ export const PublicMatchCenter: React.FC = () => {
     if (!activeInnings) return;
 
     const shareUrl = window.location.href;
-    const summary = `🏏 *${currentTournament.name}*\n📍 ${currentMatch.title}\n\n*${battingTeam?.name}*: ${
+    const summary = `🏏 *${formatTournamentName(currentTournament.name)}*\n📍 ${currentMatch.title}\n\n*${battingTeam?.name}*: ${
       activeInnings.totalRuns
     }/${activeInnings.wickets} (${activeInnings.oversDisplay}/${currentMatch.rules.totalOvers} ov)\n${
       striker ? `*${striker.name}*: ${striker.runs}* (${striker.ballsFaced}b, ${striker.fours}x4, ${striker.sixes}x6)\n` : ''
@@ -87,7 +88,7 @@ export const PublicMatchCenter: React.FC = () => {
     // Tournament Name & Header
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 24px system-ui';
-    ctx.fillText(currentTournament.name.toUpperCase(), 40, 50);
+    ctx.fillText(formatTournamentName(currentTournament.name).toUpperCase(), 40, 50);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = '16px system-ui';
@@ -156,7 +157,7 @@ export const PublicMatchCenter: React.FC = () => {
             <Radio className="w-4 h-4 text-rose-500 animate-pulse" />
             <span className="text-xs font-bold uppercase tracking-wider text-rose-400">Live Match Center</span>
             <span className="text-slate-500 text-xs">•</span>
-            <span className="text-xs text-slate-400 truncate max-w-[200px]">{currentTournament.name}</span>
+            <span className="text-xs text-slate-400 truncate max-w-[200px]">{formatTournamentName(currentTournament.name)}</span>
           </div>
 
           <div className="flex items-center space-x-2">

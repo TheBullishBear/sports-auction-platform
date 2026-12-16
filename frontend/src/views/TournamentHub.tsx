@@ -21,6 +21,7 @@ import {
   Phone,
 } from 'lucide-react';
 import { useCricket } from '../context/CricketContext';
+import { formatTournamentName } from '../utils/tournamentUtils';
 import { useAuction } from '../context/AuctionContext';
 import { Tournament, TournamentTeam, MatchFixture } from '../cricketTypes';
 
@@ -249,7 +250,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                 </span>
               )}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white mt-1">{currentTournament.name}</h1>
+            <h1 className="text-2xl sm:text-3xl font-black text-white mt-1">{formatTournamentName(currentTournament.name)}</h1>
             <p className="text-xs text-slate-400 mt-1">
               Season: {currentTournament.season} • Format: {currentTournament.format} • {currentTournament.totalOvers} Overs per Innings •{' '}
               {currentTournament.teams.length} Teams • {registeredForCurrent.length} Registered Players
@@ -321,7 +322,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                 >
                   {tournaments.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name}
+                      {formatTournamentName(t.name)}
                     </option>
                   ))}
                 </select>
@@ -564,7 +565,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
               <div>
                 <h3 className="font-bold text-sm text-white flex items-center gap-2">
                   <UserPlus className="w-4 h-4 text-emerald-400" />
-                  <span>Unique Registration Form — {currentTournament.name}</span>
+                  <span>Unique Registration Form — {formatTournamentName(currentTournament.name)}</span>
                 </h3>
                 <p className="text-xs text-slate-400 font-mono mt-1 break-all">
                   {getRegistrationLink(currentTournament.id)}
@@ -604,7 +605,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
               <div className="rounded-2xl bg-slate-900 border border-slate-800 p-10 text-center space-y-3">
                 <Users className="w-10 h-10 text-slate-600 mx-auto" />
                 <p className="text-sm font-bold text-slate-300">
-                  No players registered for {currentTournament.name} yet.
+                  No players registered for {formatTournamentName(currentTournament.name)} yet.
                 </p>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
                   Share the unique registration link above with players so their entries land directly in this tournament.
@@ -764,7 +765,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                   <label className="text-xs text-slate-400 font-semibold block mb-1">Tournament Name *</label>
                   <input
                     type="text"
-                    placeholder="e.g. Rajhans Cup 2027 - Male"
+                    placeholder="e.g. RAJHANS CUP 2027 - MALE"
                     value={tournName}
                     onChange={(e) => setTournName(e.target.value)}
                     className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-medium text-sm focus:border-amber-400 outline-none"
@@ -895,7 +896,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center flex-wrap gap-2">
-                          <h4 className="font-bold text-base text-white">{t.name}</h4>
+                          <h4 className="font-bold text-base text-white">{formatTournamentName(t.name)}</h4>
                           {t.category && (
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
