@@ -385,6 +385,7 @@ io.on('connection', (socket: Socket) => {
         villageName?: string;
         tournamentId?: string;
         tournamentName?: string;
+        avatarUrl?: string;
       },
       callback?: (res: any) => void
     ) => {

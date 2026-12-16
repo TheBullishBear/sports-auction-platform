@@ -54,6 +54,7 @@ interface AuctionContextType {
       villageName?: string;
       tournamentId?: string;
       tournamentName?: string;
+      avatarUrl?: string;
     }
   ) => Promise<{ success: boolean; message: string }>;
   addNewPlayer: (
@@ -394,6 +395,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         villageName?: string;
         tournamentId?: string;
         tournamentName?: string;
+        avatarUrl?: string;
       }
     ) => {
       if (!socketRef.current) return { success: false, message: 'Socket not connected' };

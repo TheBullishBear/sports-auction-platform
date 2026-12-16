@@ -152,6 +152,7 @@ export const AdminConsole: React.FC = () => {
   const [playerCountry, setPlayerCountry] = useState<string>('');
   const [playerVillageName, setPlayerVillageName] = useState<string>('');
   const [playerTournamentId, setPlayerTournamentId] = useState<string>('');
+  const [playerAvatarUrl, setPlayerAvatarUrl] = useState<string>('');
   const [playerBasePrice, setPlayerBasePrice] = useState<number>(20000000);
 
   // Edit Teams Form
@@ -419,7 +420,19 @@ export const AdminConsole: React.FC = () => {
     setPlayerCountry(p.country);
     setPlayerVillageName(p.villageName || p.city || '');
     setPlayerTournamentId(p.tournamentId || '');
+    setPlayerAvatarUrl(p.avatarUrl || '');
     setPlayerBasePrice(p.basePrice);
+  };
+
+  const handleEditPlayerPhotoUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target?.result as string;
+      if (base64) {
+        setPlayerAvatarUrl(base64);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSavePlayer = async (e?: React.FormEvent) => {
@@ -433,6 +446,7 @@ export const AdminConsole: React.FC = () => {
       villageName: playerVillageName.trim(),
       tournamentId: playerTournamentId,
       tournamentName: selectedTourn?.name || '',
+      avatarUrl: playerAvatarUrl.trim() || undefined,
       basePrice: Number(playerBasePrice),
     });
     showFeedback(res.message);
@@ -2001,7 +2015,7 @@ export const AdminConsole: React.FC = () => {
       */}
       {editingPlayer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl p-6 relative">
+          <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl p-6 relative max-h-[90vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
@@ -2025,7 +2039,43 @@ export const AdminConsole: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSavePlayer} className="space-y-4 py-4">
+            <form onSubmit={handleSavePlayer} className="space-y-4 py-4 overflow-y-auto flex-1 pr-1">
+              {/* Player Photo / Avatar (URL or File Upload) */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  Player Photo / Avatar (URL or File Upload)
+                </label>
+                <div className="flex items-center gap-2">
+                  <div className="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                    {playerAvatarUrl ? (
+                      <img src={playerAvatarUrl} alt="Player Avatar" className="w-full h-full object-cover" />
+                    ) : (
+                      <ImageIcon className="w-5 h-5 text-slate-500" />
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Paste image URL (https://...)"
+                    value={playerAvatarUrl.startsWith('data:') ? 'Local photo uploaded' : playerAvatarUrl}
+                    onChange={(e) => setPlayerAvatarUrl(e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-amber-400 truncate"
+                  />
+                  <label className="cursor-pointer px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors">
+                    <Upload className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Upload</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleEditPlayerPhotoUpload(file);
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
               {/* Name */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
