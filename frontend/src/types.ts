@@ -92,6 +92,7 @@ export interface AuctionSession {
   minBasePrice: number; // Common tournament minimum base price for players
   maxPursePerTeam: number; // Maximum purse balance per team
   totalPlayersPerTeam: number; // Total players / squad slots per team
+  isRegistrationOpen?: boolean; // Controls whether public player registration is open
 }
 
 export interface LiveStateSnapshot {

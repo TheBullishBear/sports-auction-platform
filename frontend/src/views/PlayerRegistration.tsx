@@ -22,6 +22,8 @@ import {
   Trophy,
   AlertTriangle,
   X,
+  Lock,
+  Power,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
@@ -131,10 +133,12 @@ const renderRoleIcon = (role: PlayerRole) => {
 };
 
 export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNavigate }) => {
-  const { snapshot, addNewPlayer, formatCurrency, isEffectiveAdmin } = useAuction();
+  const { snapshot, addNewPlayer, setRegistrationOpen, formatCurrency, isEffectiveAdmin } = useAuction();
   const { tournaments, currentTournament } = useCricket();
 
   const minBasePrice = snapshot?.session.minBasePrice || 20000000;
+  const isRegistrationOpen = snapshot?.session.isRegistrationOpen !== false;
+  const [isTogglingReg, setIsTogglingReg] = useState(false);
 
   // Tournament selection from unique URL (?tournament=<id>) or manual selector
   const [urlTournamentId, setUrlTournamentId] = useState<string>(getTournamentIdFromUrl);
@@ -303,6 +307,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
         role,
         basePrice: minBasePrice, // Automatically uses tournament common minimum base price
         avatarUrl: avatarUrl.trim() || undefined,
+        source: 'registration' as const,
         stats: {
           matches: 0,
           battingStyle,
@@ -489,6 +494,80 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               </button>
             )}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // REGISTRATION CLOSED SCREEN
+  if (!isRegistrationOpen) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12 animate-fade-in space-y-6">
+        <div className="rounded-3xl bg-slate-900 border border-rose-500/40 p-8 shadow-2xl relative overflow-hidden text-center">
+          <div className="absolute top-0 right-0 w-80 h-80 bg-rose-500/10 rounded-full blur-3xl pointer-events-none" />
+
+          <h1 className="font-display font-black text-[26px] sm:text-[30px] leading-tight text-amber-400 tracking-wide mb-5 uppercase">
+            SHREE DOMBIVLI K.V.O. SEVA SAMAJ (YUVAPANKH)
+          </h1>
+
+          <div className="w-16 h-16 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-rose-500/20">
+            <Lock className="w-8 h-8 stroke-[2.2]" />
+          </div>
+
+          <span className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-xs font-mono font-black uppercase tracking-wider">
+            Registration Currently Closed
+          </span>
+
+          <h2 className="font-display font-black text-2xl sm:text-3xl text-white mt-4">
+            {activeTournament
+              ? `${formatTournamentName(activeTournament.name).toUpperCase()} — REGISTRATION CLOSED`
+              : 'PLAYER REGISTRATION IS CLOSED'}
+          </h2>
+          <p className="text-sm sm:text-base text-slate-300 mt-3 max-w-xl mx-auto leading-relaxed">
+            The organizer has temporarily switched off new player registrations. This registration link will work automatically once registration is turned back on.
+          </p>
+
+          {isEffectiveAdmin && (
+            <div className="mt-8 p-5 rounded-2xl bg-slate-950/90 border border-slate-800 text-left space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-300 block">
+                    Admin Control
+                  </span>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Turning registration back ON keeps your existing shareable link unchanged.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isTogglingReg}
+                  onClick={async () => {
+                    setIsTogglingReg(true);
+                    await setRegistrationOpen(true);
+                    setIsTogglingReg(false);
+                  }}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/25 disabled:opacity-60 cursor-pointer"
+                >
+                  <Power className="w-4 h-4" />
+                  <span>{isTogglingReg ? 'Turning ON...' : 'Turn Registration ON'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-emerald-300 truncate select-all">
+                  {registrationUrl}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition-all shrink-0 cursor-pointer"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );

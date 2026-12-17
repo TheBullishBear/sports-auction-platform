@@ -37,6 +37,7 @@ import {
   Trophy,
   Flame,
   Radio,
+  Power,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
@@ -64,6 +65,7 @@ export const AdminConsole: React.FC = () => {
     setCommonMinBasePrice,
     setMaxPursePerTeam,
     setTotalPlayersPerTeam,
+    setRegistrationOpen,
     formatCurrency,
     setIsAdmin,
   } = useAuction();
@@ -126,6 +128,7 @@ export const AdminConsole: React.FC = () => {
   const [playerTournamentFilter, setPlayerTournamentFilter] = useState<string>('ALL');
   const [playerViewMode, setPlayerViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
+  const [isTogglingRegistration, setIsTogglingRegistration] = useState<boolean>(false);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
 
   useEffect(() => {
@@ -536,6 +539,7 @@ export const AdminConsole: React.FC = () => {
       role: newPlayerRole,
       basePrice: Number(newPlayerBasePrice),
       avatarUrl: newPlayerAvatarUrl.trim() || undefined,
+      source: 'admin' as const,
     };
 
     const res = await addNewPlayer(payload);
@@ -571,6 +575,15 @@ export const AdminConsole: React.FC = () => {
     }
     return true;
   });
+
+  const isRegistrationOpen = session.isRegistrationOpen !== false;
+
+  const handleToggleRegistration = async () => {
+    setIsTogglingRegistration(true);
+    const res = await setRegistrationOpen(!isRegistrationOpen);
+    setIsTogglingRegistration(false);
+    showFeedback(res.message);
+  };
 
   const isBiddingActive =
     session.status === 'BIDDING_ACTIVE' ||
@@ -649,6 +662,42 @@ export const AdminConsole: React.FC = () => {
             <span className="hidden sm:inline">Squad Cap:</span>
             <span className="font-mono font-black text-white">
               {snapshot.session.totalPlayersPerTeam || 11}P
+            </span>
+          </button>
+
+          {/* Registration ON/OFF Toggle */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isRegistrationOpen}
+            disabled={isTogglingRegistration}
+            onClick={handleToggleRegistration}
+            title={
+              isRegistrationOpen
+                ? 'Player Registration is ON — click to turn OFF (existing links stay unchanged)'
+                : 'Player Registration is OFF — click to turn ON using the exact same links'
+            }
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-60 ${
+              isRegistrationOpen
+                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
+            }`}
+          >
+            <Power className={`w-3.5 h-3.5 ${isRegistrationOpen ? 'text-emerald-400' : 'text-rose-400'}`} />
+            <span>Registration</span>
+            <span
+              className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                isRegistrationOpen ? 'bg-emerald-500' : 'bg-rose-500/70'
+              }`}
+            >
+              <span
+                className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                  isRegistrationOpen ? 'translate-x-3.5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+            <span className="font-mono font-black text-[11px]">
+              {isRegistrationOpen ? 'ON' : 'OFF'}
             </span>
           </button>
 
@@ -1093,6 +1142,34 @@ export const AdminConsole: React.FC = () => {
               <Database className="w-3.5 h-3.5 text-sky-400" />
               <span>Database API</span>
             </a>
+
+            {/* Registration ON/OFF Switch */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isRegistrationOpen}
+              disabled={isTogglingRegistration}
+              onClick={handleToggleRegistration}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-60 ${
+                isRegistrationOpen
+                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                  : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
+              }`}
+              title="Switch public player registration ON or OFF (links stay unchanged)"
+            >
+              <span
+                className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                  isRegistrationOpen ? 'bg-emerald-500' : 'bg-rose-500/70'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                    isRegistrationOpen ? 'translate-x-3.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span>Reg: {isRegistrationOpen ? 'ON' : 'OFF'}</span>
+            </button>
 
             {/* Share Registration Link Button */}
             <button

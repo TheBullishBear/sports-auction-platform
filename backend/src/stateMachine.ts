@@ -480,6 +480,7 @@ export class AuctionStateMachine {
       basePrice?: number;
       avatarUrl?: string;
       stats?: any;
+      source?: 'registration' | 'admin';
     }
   ): { success: boolean; message: string; player?: Player } {
     if (!data.name || !data.name.trim()) {
@@ -487,6 +488,13 @@ export class AuctionStateMachine {
     }
 
     const session = this.db.getSession();
+    if (data.source !== 'admin' && session.isRegistrationOpen === false) {
+      return {
+        success: false,
+        message: 'Player registration is currently closed by the administrator.',
+      };
+    }
+
     const resolvedBasePrice =
       data.basePrice && data.basePrice > 0
         ? data.basePrice
@@ -597,6 +605,21 @@ export class AuctionStateMachine {
       message: `Total players per team set to ${slots} players${applyToAll ? ` (${result.count} teams updated)` : ''}.`,
       totalPlayersPerTeam: result.totalPlayersPerTeam,
       affectedCount: result.count,
+    };
+  }
+
+  // Action 13: Toggle player registration open/closed
+  public setRegistrationOpen(
+    isOpen: boolean
+  ): { success: boolean; isRegistrationOpen: boolean; message: string } {
+    const updated = this.db.setRegistrationOpen(isOpen);
+    this.notifyStateChange();
+    return {
+      success: true,
+      isRegistrationOpen: updated,
+      message: updated
+        ? 'Player registration is now ON. Existing registration links remain active and unchanged.'
+        : 'Player registration is now OFF. Existing registration links are preserved.',
     };
   }
 

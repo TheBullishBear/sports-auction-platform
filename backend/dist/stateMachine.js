@@ -368,6 +368,12 @@ class AuctionStateMachine {
             return { success: false, message: 'Player name is required.' };
         }
         const session = this.db.getSession();
+        if (data.source !== 'admin' && session.isRegistrationOpen === false) {
+            return {
+                success: false,
+                message: 'Player registration is currently closed by the administrator.',
+            };
+        }
         const resolvedBasePrice = data.basePrice && data.basePrice > 0
             ? data.basePrice
             : (session.minBasePrice || 20000000);
@@ -454,6 +460,18 @@ class AuctionStateMachine {
             message: `Total players per team set to ${slots} players${applyToAll ? ` (${result.count} teams updated)` : ''}.`,
             totalPlayersPerTeam: result.totalPlayersPerTeam,
             affectedCount: result.count,
+        };
+    }
+    // Action 13: Toggle player registration open/closed
+    setRegistrationOpen(isOpen) {
+        const updated = this.db.setRegistrationOpen(isOpen);
+        this.notifyStateChange();
+        return {
+            success: true,
+            isRegistrationOpen: updated,
+            message: updated
+                ? 'Player registration is now ON. Existing registration links remain active and unchanged.'
+                : 'Player registration is now OFF. Existing registration links are preserved.',
         };
     }
     // Internal Countdown Timer (Disabled per user requirement)

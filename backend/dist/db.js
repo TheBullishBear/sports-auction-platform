@@ -58,6 +58,7 @@ class DatabaseManager {
             minBasePrice: 20000000,
             maxPursePerTeam: 1000000000, // Default 100 Cr
             totalPlayersPerTeam: 11, // Default 11 slots
+            isRegistrationOpen: true,
         };
         this.loadOrSeedDatabase();
     }
@@ -164,6 +165,11 @@ class DatabaseManager {
         }
         this.persistSession();
         return { count, totalPlayersPerTeam: slots };
+    }
+    setRegistrationOpen(isOpen) {
+        this.session.isRegistrationOpen = Boolean(isOpen);
+        this.persistSession();
+        return this.session.isRegistrationOpen;
     }
     getPlayer(id) {
         const p = this.players.get(id);

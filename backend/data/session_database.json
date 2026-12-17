@@ -1,0 +1,14 @@
+{
+  "id": "AUCTION-SESSION-2026",
+  "status": "IDLE",
+  "currentPlayerId": null,
+  "timerSeconds": 20,
+  "isPaused": false,
+  "hammerPhase": 0,
+  "lastBidTimestamp": null,
+  "lastHighBid": null,
+  "minBasePrice": 20000000,
+  "maxPursePerTeam": 1000000000,
+  "totalPlayersPerTeam": 11,
+  "isRegistrationOpen": true
+}

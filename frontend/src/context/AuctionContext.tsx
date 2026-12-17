@@ -74,6 +74,7 @@ interface AuctionContextType {
       basePrice: number;
       avatarUrl?: string;
       stats?: any;
+      source?: 'registration' | 'admin';
     }
   ) => Promise<{ success: boolean; message: string; player?: Player }>;
   deletePlayer: (playerId: string) => Promise<{ success: boolean; message: string }>;
@@ -90,6 +91,9 @@ interface AuctionContextType {
     slots: number,
     applyToAll?: boolean
   ) => Promise<{ success: boolean; message: string; totalPlayersPerTeam: number; affectedCount: number }>;
+  setRegistrationOpen: (
+    isOpen: boolean
+  ) => Promise<{ success: boolean; isRegistrationOpen: boolean; message: string }>;
   formatCurrency: (amount: number) => string;
   isAdmin: boolean;
   setIsAdmin: (val: boolean) => void;
@@ -449,6 +453,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       basePrice: number;
       avatarUrl?: string;
       stats?: any;
+      source?: 'registration' | 'admin';
     }) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
@@ -554,6 +559,27 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const setRegistrationOpen = useCallback(async (isOpen: boolean) => {
+    if (socketRef.current?.connected) {
+      return new Promise<{ success: boolean; isRegistrationOpen: boolean; message: string }>((resolve) => {
+        socketRef.current?.emit('auctioneer:set_registration_open', { isOpen }, resolve);
+      });
+    }
+    try {
+      const res = await fetch(`${getApiBase()}/api/settings/registration`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isOpen }),
+      });
+      if (!res.ok) {
+        return { success: false, isRegistrationOpen: isOpen, message: `Server error (${res.status})` };
+      }
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, isRegistrationOpen: isOpen, message: err?.message || 'Unable to update registration status.' };
+    }
+  }, []);
+
   return (
     <AuctionContext.Provider
       value={{
@@ -579,6 +605,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCommonMinBasePrice,
         setMaxPursePerTeam,
         setTotalPlayersPerTeam,
+        setRegistrationOpen,
         formatCurrency,
         isAdmin,
         setIsAdmin,

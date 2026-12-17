@@ -131,6 +131,11 @@ app.post('/api/settings/total-players', (req, res) => {
     const result = stateMachine.setTotalPlayersPerTeam(Number(slots), applyToAll !== false);
     res.json(result);
 });
+app.post('/api/settings/registration', (req, res) => {
+    const isOpen = req.body?.isOpen !== false;
+    const result = stateMachine.setRegistrationOpen(isOpen);
+    res.json(result);
+});
 // ==================== CRICKET TOURNAMENT & SCORING REST APIS ====================
 app.get('/api/cricket/tournaments', (_req, res) => {
     res.json(cricketDb.getAllTournaments());
@@ -326,6 +331,11 @@ io.on('connection', (socket) => {
     });
     socket.on('auctioneer:set_total_players', (data, callback) => {
         const res = stateMachine.setTotalPlayersPerTeam(data.slots, data.applyToAll !== false);
+        if (callback)
+            callback(res);
+    });
+    socket.on('auctioneer:set_registration_open', (data, callback) => {
+        const res = stateMachine.setRegistrationOpen(data?.isOpen !== false);
         if (callback)
             callback(res);
     });
