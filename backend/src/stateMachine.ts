@@ -491,7 +491,7 @@ export class AuctionStateMachine {
     if (data.source !== 'admin' && session.isRegistrationOpen === false) {
       return {
         success: false,
-        message: 'Player registration is currently closed by the administrator.',
+        message: 'Registration will open soon.',
       };
     }
 
