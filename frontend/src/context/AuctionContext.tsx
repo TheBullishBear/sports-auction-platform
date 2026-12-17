@@ -177,6 +177,13 @@ class AudioEffects {
 
 const audioEffects = new AudioEffects();
 
+const getApiBase = () => {
+  if (typeof window === 'undefined') return '';
+  return window.location.port === '5173'
+    ? `${window.location.protocol}//${window.location.hostname}:4000`
+    : '';
+};
+
 export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [snapshot, setSnapshot] = useState<LiveStateSnapshot | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -210,6 +217,29 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
+    let isDisposed = false;
+    let receivedSocketSnapshot = false;
+
+    const applySnapshot = (nextSnapshot: LiveStateSnapshot) => {
+      setSnapshot(nextSnapshot);
+      if (nextSnapshot.teams && nextSnapshot.teams.length > 0) {
+        setActiveTeamId((prev) => {
+          const exists = nextSnapshot.teams.some((t) => t.id === prev);
+          return exists ? prev : nextSnapshot.teams[0].id;
+        });
+      }
+    };
+
+    // Fetch initial snapshot immediately over HTTP so views don't wait for Socket.IO handshake
+    fetch(`${getApiBase()}/api/snapshot`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((initialSnapshot: LiveStateSnapshot | null) => {
+        if (!isDisposed && initialSnapshot && !receivedSocketSnapshot) {
+          applySnapshot(initialSnapshot);
+        }
+      })
+      .catch(() => {});
+
     // Connect to backend (using proxy, dynamic hostname on LAN, or same-origin on port 4000)
     const backendUrl = window.location.port === '5173'
       ? `${window.location.protocol}//${window.location.hostname}:4000`
@@ -229,16 +259,12 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     socket.on('auction:state_update', (newSnapshot: LiveStateSnapshot) => {
-      setSnapshot(newSnapshot);
-      if (newSnapshot.teams && newSnapshot.teams.length > 0) {
-        setActiveTeamId((prev) => {
-          const exists = newSnapshot.teams.some((t) => t.id === prev);
-          return exists ? prev : newSnapshot.teams[0].id;
-        });
-      }
+      receivedSocketSnapshot = true;
+      applySnapshot(newSnapshot);
     });
 
     socket.on('bid:accepted', (payload: { bid: BidLedgerEntry; snapshot: LiveStateSnapshot }) => {
+      receivedSocketSnapshot = true;
       setSnapshot(payload.snapshot);
       audioEffects.playBidBeep();
     });
@@ -270,6 +296,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
 
     return () => {
+      isDisposed = true;
       socket.disconnect();
     };
   }, []);
@@ -388,13 +415,6 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     },
     []
   );
-
-  const getApiBase = () => {
-    if (typeof window === 'undefined') return '';
-    return window.location.port === '5173'
-      ? `${window.location.protocol}//${window.location.hostname}:4000`
-      : '';
-  };
 
   const updatePlayer = useCallback(
     async (
@@ -560,9 +580,30 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const setRegistrationOpen = useCallback(async (isOpen: boolean) => {
+    const applyLocalFlag = (nextOpen: boolean) => {
+      setSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              session: {
+                ...prev.session,
+                isRegistrationOpen: nextOpen,
+              },
+            }
+          : prev
+      );
+    };
+
     if (socketRef.current?.connected) {
       return new Promise<{ success: boolean; isRegistrationOpen: boolean; message: string }>((resolve) => {
-        socketRef.current?.emit('auctioneer:set_registration_open', { isOpen }, resolve);
+        socketRef.current?.emit(
+          'auctioneer:set_registration_open',
+          { isOpen },
+          (resp: { success: boolean; isRegistrationOpen: boolean; message: string }) => {
+            if (resp?.success) applyLocalFlag(resp.isRegistrationOpen);
+            resolve(resp);
+          }
+        );
       });
     }
     try {
@@ -574,7 +615,9 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!res.ok) {
         return { success: false, isRegistrationOpen: isOpen, message: `Server error (${res.status})` };
       }
-      return await res.json();
+      const data = await res.json();
+      if (data?.success) applyLocalFlag(data.isRegistrationOpen);
+      return data;
     } catch (err: any) {
       return { success: false, isRegistrationOpen: isOpen, message: err?.message || 'Unable to update registration status.' };
     }

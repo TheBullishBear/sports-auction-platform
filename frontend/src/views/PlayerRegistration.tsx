@@ -499,6 +499,23 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     );
   }
 
+  // WAIT FOR INITIAL SNAPSHOT BEFORE SHOWING FORM SO CLOSED STATE NEVER FLASHES LATE
+  if (!snapshot) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12 animate-fade-in">
+        <div className="rounded-3xl bg-slate-900 border border-slate-800 p-8 shadow-2xl text-center space-y-4">
+          <h1 className="font-display font-black text-[26px] sm:text-[30px] leading-tight text-amber-400 tracking-wide uppercase">
+            SHREE DOMBIVLI K.V.O. SEVA SAMAJ (YUVAPANKH)
+          </h1>
+          <div className="w-10 h-10 rounded-full border-2 border-amber-400 border-t-transparent animate-spin mx-auto" />
+          <p className="text-sm text-slate-400 font-medium">
+            Loading registration portal...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // REGISTRATION WILL OPEN SOON SCREEN
   if (!isRegistrationOpen) {
     return (
