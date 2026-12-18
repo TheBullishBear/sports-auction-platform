@@ -225,5 +225,8 @@ export interface Tournament {
   ballType: BallType;
   teams: TournamentTeam[];
   fixtures: MatchFixture[];
+  maxPlayers?: number;
+  lockInCount?: number;
+  waitingListLimit?: number;
   createdAt: number;
 }

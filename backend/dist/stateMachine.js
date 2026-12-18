@@ -2,9 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuctionStateMachine = void 0;
 const db_1 = require("./db");
+const cricketDb_1 = require("./cricketDb");
 const rulesEngine_1 = require("./rulesEngine");
 class AuctionStateMachine {
     db;
+    cricketDb;
     timerInterval = null;
     onStateChange = null;
     onBidAccepted = null;
@@ -12,6 +14,7 @@ class AuctionStateMachine {
     recentSales = [];
     constructor() {
         this.db = db_1.DatabaseManager.getInstance();
+        this.cricketDb = cricketDb_1.CricketDatabaseManager.getInstance();
     }
     subscribe(onStateChange, onBidAccepted, onHammerTick) {
         this.onStateChange = onStateChange;
@@ -52,6 +55,12 @@ class AuctionStateMachine {
         }
         if (player.status === 'SOLD') {
             return { success: false, message: `Player ${player.name} has already been sold.` };
+        }
+        if (player.registrationStatus === 'WAITING' || player.registrationStatus === 'CANCELLED') {
+            return {
+                success: false,
+                message: `${player.name} is ${player.registrationStatus === 'WAITING' ? 'on the Waiting List' : 'Cancelled'}. Promote to Confirmed before placing on the auction block.`,
+            };
         }
         this.stopTimer();
         // Reset previous on-block player if any
@@ -374,33 +383,133 @@ class AuctionStateMachine {
                 message: 'Registration will open soon.',
             };
         }
+        const tournament = data.tournamentId ? this.cricketDb.getTournament(data.tournamentId) : undefined;
+        let resolvedRegistrationStatus = data.registrationStatus || 'CONFIRMED';
+        let waitlistPosition;
+        if (tournament) {
+            const { confirmed, waiting } = this.db.getTournamentRegistrationBuckets(tournament.id);
+            const maxPlayers = Number(tournament.maxPlayers) > 0 ? Number(tournament.maxPlayers) : null;
+            const lockInCount = Number(tournament.lockInCount) > 0 ? Number(tournament.lockInCount) : null;
+            const waitingListLimit = Number(tournament.waitingListLimit) > 0 ? Number(tournament.waitingListLimit) : null;
+            const totalActive = confirmed.length + waiting.length;
+            if (data.source !== 'admin' || !data.registrationStatus) {
+                if (maxPlayers !== null && totalActive >= maxPlayers) {
+                    return {
+                        success: false,
+                        message: `Registration is full for ${tournament.name} (maximum ${maxPlayers} players reached).`,
+                    };
+                }
+                if (lockInCount !== null && confirmed.length >= lockInCount) {
+                    if (waitingListLimit !== null && waiting.length >= waitingListLimit) {
+                        return {
+                            success: false,
+                            message: `Both Confirmed (${lockInCount}) and Waiting List (${waitingListLimit}) slots are full for ${tournament.name}.`,
+                        };
+                    }
+                    resolvedRegistrationStatus = 'WAITING';
+                    waitlistPosition = waiting.length + 1;
+                }
+                else {
+                    resolvedRegistrationStatus = 'CONFIRMED';
+                }
+            }
+        }
         const resolvedBasePrice = data.basePrice && data.basePrice > 0
             ? data.basePrice
             : (session.minBasePrice || 20000000);
         const player = this.db.addPlayer({
             ...data,
+            tournamentName: data.tournamentName || tournament?.name,
+            registrationStatus: resolvedRegistrationStatus,
+            registeredAt: Date.now(),
             basePrice: resolvedBasePrice,
         });
         this.notifyStateChange();
         return {
             success: true,
-            message: `${player.name} added to auction pool as Lot #${player.orderIndex}!`,
+            message: resolvedRegistrationStatus === 'WAITING'
+                ? `${player.name} added to Waiting List (#${waitlistPosition}) for ${tournament?.name || 'the tournament'}.`
+                : `${player.name} added to auction pool as Lot #${player.orderIndex}!`,
             player,
+            waitlistPosition,
         };
     }
-    // Action 9B: Auctioneer deletes a player from the auction roster
+    // Action 9B: Auctioneer deletes a player from the auction roster (auto-promotes next waitlisted player if Confirmed)
     deletePlayer(playerId) {
         const existing = this.db.getPlayer(playerId);
         if (!existing) {
             return { success: false, message: `Player ${playerId} not found.` };
         }
+        const wasConfirmed = (existing.registrationStatus || 'CONFIRMED') === 'CONFIRMED';
         const { deletedPlayer } = this.db.deletePlayer(playerId);
+        let promotedPlayer = null;
+        if (wasConfirmed && existing.tournamentId) {
+            const tournament = this.cricketDb.getTournament(existing.tournamentId);
+            const lockInCount = Number(tournament?.lockInCount) > 0 ? Number(tournament?.lockInCount) : null;
+            promotedPlayer = this.db.promoteNextWaitlistedPlayer(existing.tournamentId, lockInCount);
+        }
         this.notifyStateChange();
         return {
             success: true,
-            message: `Player "${deletedPlayer.name}" removed from the auction roster.`,
+            message: promotedPlayer
+                ? `Player "${deletedPlayer.name}" removed. "${promotedPlayer.name}" was automatically promoted from Waiting List to Confirmed!`
+                : `Player "${deletedPlayer.name}" removed from the auction roster.`,
             deletedPlayer,
+            promotedPlayer,
         };
+    }
+    // Action 9D: Cancel a player's registration & auto-promote #1 Waiting List player
+    cancelPlayerRegistration(playerId) {
+        const existing = this.db.getPlayer(playerId);
+        if (!existing) {
+            return { success: false, message: `Player ${playerId} not found.` };
+        }
+        const tournament = existing.tournamentId ? this.cricketDb.getTournament(existing.tournamentId) : undefined;
+        const lockInCount = Number(tournament?.lockInCount) > 0 ? Number(tournament?.lockInCount) : null;
+        const { cancelledPlayer, promotedPlayer } = this.db.cancelPlayerRegistration(playerId, lockInCount);
+        this.notifyStateChange();
+        return {
+            success: true,
+            message: promotedPlayer
+                ? `Cancelled "${cancelledPlayer.name}". "${promotedPlayer.name}" was promoted from Waiting List to Confirmed!`
+                : `Marked "${cancelledPlayer.name}" as Cancelled.`,
+            cancelledPlayer,
+            promotedPlayer,
+        };
+    }
+    // Action 9E: Manually promote a Waiting List / Cancelled player to Confirmed
+    promotePlayer(playerId) {
+        const existing = this.db.getPlayer(playerId);
+        if (!existing) {
+            return { success: false, message: `Player ${playerId} not found.` };
+        }
+        const player = this.db.promotePlayer(playerId);
+        this.notifyStateChange();
+        return {
+            success: true,
+            message: `"${player.name}" promoted to Confirmed list!`,
+            player,
+        };
+    }
+    // Action 9F: Auto-promote waiting list players if tournament lock-in limit was increased
+    syncTournamentLimits(tournamentId) {
+        const tournament = this.cricketDb.getTournament(tournamentId);
+        if (!tournament)
+            return [];
+        const lockInCount = Number(tournament.lockInCount) > 0 ? Number(tournament.lockInCount) : null;
+        if (lockInCount === null)
+            return [];
+        const promoted = [];
+        while (true) {
+            const next = this.db.promoteNextWaitlistedPlayer(tournamentId, lockInCount);
+            if (!next)
+                break;
+            promoted.push(next);
+        }
+        if (promoted.length > 0) {
+            this.notifyStateChange();
+        }
+        return promoted;
     }
     // Action 9C: Auctioneer clears all players from the auction roster
     clearAllPlayers() {

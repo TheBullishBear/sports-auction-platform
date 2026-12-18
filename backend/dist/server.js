@@ -119,6 +119,14 @@ app.delete('/api/players/:id', (req, res) => {
     const result = stateMachine.deletePlayer(req.params.id);
     res.json(result);
 });
+app.post('/api/players/:id/cancel', (req, res) => {
+    const result = stateMachine.cancelPlayerRegistration(req.params.id);
+    res.json(result);
+});
+app.post('/api/players/:id/promote', (req, res) => {
+    const result = stateMachine.promotePlayer(req.params.id);
+    res.json(result);
+});
 app.delete('/api/players', (_req, res) => {
     const result = stateMachine.clearAllPlayers();
     res.json(result);
@@ -157,6 +165,15 @@ app.post('/api/cricket/tournaments', (req, res) => {
     const t = cricketDb.createTournament(req.body);
     io.emit('tournaments:update');
     res.json(t);
+});
+app.put('/api/cricket/tournaments/:id/limits', (req, res) => {
+    const updated = cricketDb.updateTournamentLimits(req.params.id, req.body || {});
+    if (!updated) {
+        return res.status(404).json({ success: false, message: 'Tournament not found' });
+    }
+    const promoted = stateMachine.syncTournamentLimits(updated.id);
+    io.emit('tournaments:update');
+    res.json({ success: true, tournament: updated, promotedCount: promoted.length });
 });
 app.delete('/api/cricket/tournaments/:id', (req, res) => {
     const deleted = cricketDb.deleteTournament(req.params.id);
@@ -318,6 +335,16 @@ io.on('connection', (socket) => {
     });
     socket.on('auctioneer:delete_player', (data, callback) => {
         const res = stateMachine.deletePlayer(data.playerId);
+        if (callback)
+            callback(res);
+    });
+    socket.on('auctioneer:cancel_player', (data, callback) => {
+        const res = stateMachine.cancelPlayerRegistration(data.playerId);
+        if (callback)
+            callback(res);
+    });
+    socket.on('auctioneer:promote_player', (data, callback) => {
+        const res = stateMachine.promotePlayer(data.playerId);
         if (callback)
             callback(res);
     });

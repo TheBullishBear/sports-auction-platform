@@ -38,6 +38,9 @@ import {
   Flame,
   Radio,
   Power,
+  Download,
+  Ban,
+  ArrowUpCircle,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
@@ -46,7 +49,8 @@ import { PlayerHeroCard } from '../components/PlayerHeroCard';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
 import { compressImageFile } from '../utils/imageUtils';
-import { formatTournamentName } from '../utils/tournamentUtils';
+import { formatTournamentName, getTournamentCapacityStats } from '../utils/tournamentUtils';
+import { downloadPlayersCsv } from '../utils/csvExport';
 
 export const AdminConsole: React.FC = () => {
   const {
@@ -61,6 +65,8 @@ export const AdminConsole: React.FC = () => {
     updatePlayer,
     addNewPlayer,
     deletePlayer,
+    cancelPlayerRegistration,
+    promotePlayer,
     clearAllPlayers,
     setCommonMinBasePrice,
     setMaxPursePerTeam,
@@ -69,7 +75,7 @@ export const AdminConsole: React.FC = () => {
     formatCurrency,
     setIsAdmin,
   } = useAuction();
-  const { tournaments } = useCricket();
+  const { tournaments, updateTournamentLimits } = useCricket();
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return sessionStorage.getItem('auctioneer_authenticated') === 'true';
@@ -125,11 +131,20 @@ export const AdminConsole: React.FC = () => {
   const [playerSearchQuery, setPlayerSearchQuery] = useState<string>('');
   const [playerRoleFilter, setPlayerRoleFilter] = useState<string>('ALL');
   const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'UPCOMING' | 'SOLD' | 'UNSOLD'>('ALL');
+  const [playerRegStatusFilter, setPlayerRegStatusFilter] = useState<'ALL' | 'CONFIRMED' | 'WAITING' | 'CANCELLED'>('ALL');
   const [playerTournamentFilter, setPlayerTournamentFilter] = useState<string>('ALL');
   const [playerViewMode, setPlayerViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
   const [isTogglingRegistration, setIsTogglingRegistration] = useState<boolean>(false);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
+
+  // Per-Tournament Limits Modal State
+  const [isTournamentLimitsModalOpen, setIsTournamentLimitsModalOpen] = useState<boolean>(false);
+  const [limitsTournamentId, setLimitsTournamentId] = useState<string>('');
+  const [limitsMaxPlayers, setLimitsMaxPlayers] = useState<string>('');
+  const [limitsLockInCount, setLimitsLockInCount] = useState<string>('');
+  const [limitsWaitingListLimit, setLimitsWaitingListLimit] = useState<string>('');
+  const [isSavingTournamentLimits, setIsSavingTournamentLimits] = useState<boolean>(false);
 
   useEffect(() => {
     const apiBase =
@@ -481,10 +496,77 @@ export const AdminConsole: React.FC = () => {
         if (editingPlayer?.id === id) {
           setEditingPlayer(null);
         }
-        showFeedback(`🗑️ ${name} deleted successfully.`);
+        showFeedback(res.message || `🗑️ ${name} deleted successfully.`);
       } else {
         alert(res.message || 'Failed to delete player');
       }
+    }
+  };
+
+  const handleCancelPlayer = async (id: string, name: string) => {
+    if (window.confirm(`Cancel registration for "${name}"? If a Waiting List player is queued, #1 will be promoted to Confirmed automatically.`)) {
+      const res = await cancelPlayerRegistration(id);
+      if (res.success) {
+        showFeedback(res.message);
+      } else {
+        alert(res.message || 'Failed to cancel registration');
+      }
+    }
+  };
+
+  const handlePromotePlayer = async (id: string) => {
+    const res = await promotePlayer(id);
+    if (res.success) {
+      showFeedback(res.message);
+    } else {
+      alert(res.message || 'Failed to promote player');
+    }
+  };
+
+  const openTournamentLimitsModal = (preferredTournamentId?: string) => {
+    const target =
+      tournaments.find((t) => t.id === preferredTournamentId) ||
+      (playerTournamentFilter !== 'ALL' ? tournaments.find((t) => t.id === playerTournamentFilter) : undefined) ||
+      tournaments[0];
+    if (!target) return;
+    setLimitsTournamentId(target.id);
+    setLimitsMaxPlayers(target.maxPlayers ? String(target.maxPlayers) : '');
+    setLimitsLockInCount(target.lockInCount ? String(target.lockInCount) : '');
+    setLimitsWaitingListLimit(target.waitingListLimit ? String(target.waitingListLimit) : '');
+    setIsTournamentLimitsModalOpen(true);
+  };
+
+  const handleSelectLimitsTournament = (id: string) => {
+    setLimitsTournamentId(id);
+    const t = tournaments.find((x) => x.id === id);
+    setLimitsMaxPlayers(t?.maxPlayers ? String(t.maxPlayers) : '');
+    setLimitsLockInCount(t?.lockInCount ? String(t.lockInCount) : '');
+    setLimitsWaitingListLimit(t?.waitingListLimit ? String(t.waitingListLimit) : '');
+  };
+
+  const handleSaveTournamentLimits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!limitsTournamentId) return;
+    setIsSavingTournamentLimits(true);
+    const parseInput = (raw: string): number | null => {
+      const n = Number(raw);
+      return raw.trim() && Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    };
+    const res = await updateTournamentLimits(limitsTournamentId, {
+      maxPlayers: parseInput(limitsMaxPlayers),
+      lockInCount: parseInput(limitsLockInCount),
+      waitingListLimit: parseInput(limitsWaitingListLimit),
+    });
+    setIsSavingTournamentLimits(false);
+    if (res.success) {
+      setIsTournamentLimitsModalOpen(false);
+      showFeedback(
+        res.promotedCount
+          ? `Tournament limits saved & promoted ${res.promotedCount} waiting-list player(s) to Confirmed!`
+          : 'Tournament limits updated!'
+      );
+    } else {
+      showFeedback('Failed to update tournament limits.');
     }
   };
 
@@ -591,8 +673,24 @@ export const AdminConsole: React.FC = () => {
     if (playerTournamentFilter !== 'ALL') {
       if (p.tournamentId !== playerTournamentFilter) return false;
     }
+    if (playerRegStatusFilter !== 'ALL') {
+      const regStatus = p.registrationStatus || 'CONFIRMED';
+      if (regStatus !== playerRegStatusFilter) return false;
+    }
     return true;
   });
+
+  // Compute waitlist position across all tournaments for badges
+  const waitlistPositionById = new Map<string, number>();
+  tournaments.forEach((t) => {
+    const tStats = getTournamentCapacityStats(playersQueue, t);
+    tStats.waitlistPositionMap.forEach((pos, id) => waitlistPositionById.set(id, pos));
+  });
+  const selectedTournamentObj =
+    playerTournamentFilter !== 'ALL' ? tournaments.find((t) => t.id === playerTournamentFilter) || null : null;
+  const selectedTournamentStats = selectedTournamentObj
+    ? getTournamentCapacityStats(playersQueue, selectedTournamentObj)
+    : null;
 
   const isRegistrationOpen = session.isRegistrationOpen !== false;
 
@@ -1149,6 +1247,37 @@ export const AdminConsole: React.FC = () => {
               </span>
             )}
 
+            {/* Tournament Limits Button */}
+            {tournaments.length > 0 && (
+              <button
+                type="button"
+                onClick={() => openTournamentLimitsModal()}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-bold text-xs transition-all border border-amber-500/30 shadow-sm cursor-pointer"
+                title="Configure Total Players, Lock-in Count, and Waiting List Limit per Tournament"
+              >
+                <Sliders className="w-3.5 h-3.5 text-amber-400" />
+                <span>Tournament Limits</span>
+              </button>
+            )}
+
+            {/* Download Players CSV Button */}
+            <button
+              type="button"
+              onClick={() =>
+                downloadPlayersCsv(
+                  filteredPlayers,
+                  teams,
+                  selectedTournamentObj ? selectedTournamentObj.name : 'all-players'
+                )
+              }
+              disabled={filteredPlayers.length === 0}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 hover:text-white font-bold text-xs transition-all border border-sky-500/30 shadow-sm cursor-pointer disabled:opacity-40"
+              title="Download displayed players' details as CSV"
+            >
+              <Download className="w-3.5 h-3.5 text-sky-400" />
+              <span>Download CSV</span>
+            </button>
+
             {/* Database API Link */}
             <a
               href="/api/players"
@@ -1316,8 +1445,61 @@ export const AdminConsole: React.FC = () => {
                 </select>
               </div>
             )}
+
+            {/* Registration Status Filter */}
+            <div className="flex items-center gap-1 pl-2 border-l border-slate-800">
+              {(
+                [
+                  { id: 'ALL', label: 'All Reg' },
+                  { id: 'CONFIRMED', label: 'Confirmed' },
+                  { id: 'WAITING', label: 'Waitlist' },
+                  { id: 'CANCELLED', label: 'Cancelled' },
+                ] as const
+              ).map((rs) => (
+                <button
+                  key={rs.id}
+                  type="button"
+                  onClick={() => setPlayerRegStatusFilter(rs.id)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold tracking-wide transition-all ${
+                    playerRegStatusFilter === rs.id
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-slate-800/40 text-slate-500 border border-slate-800 hover:text-slate-300'
+                  }`}
+                >
+                  {rs.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {/* Live Selected Tournament Capacity Strip */}
+        {selectedTournamentObj && selectedTournamentStats && (
+          <div className="p-3 rounded-xl bg-slate-800/50 border border-slate-700/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-white">{formatTournamentName(selectedTournamentObj.name)}:</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
+                Confirmed: {selectedTournamentStats.confirmedCount}
+                {selectedTournamentStats.lockInCount ? ` / ${selectedTournamentStats.lockInCount}` : ''}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+                Waiting List: {selectedTournamentStats.waitingCount}
+                {selectedTournamentStats.waitingListLimit ? ` / ${selectedTournamentStats.waitingListLimit}` : ''}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700 font-bold">
+                Total Active: {selectedTournamentStats.activeCount}
+                {selectedTournamentStats.maxPlayers ? ` / ${selectedTournamentStats.maxPlayers}` : ' (Unlimited)'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => openTournamentLimitsModal(selectedTournamentObj.id)}
+              className="text-amber-400 hover:underline font-bold text-xs cursor-pointer"
+            >
+              Edit Limits
+            </button>
+          </div>
+        )}
 
         {/* Filtered Count Indicator */}
         <div className="text-[11px] text-slate-400 flex items-center justify-between">
@@ -1325,13 +1507,14 @@ export const AdminConsole: React.FC = () => {
             Showing <strong className="text-white">{filteredPlayers.length}</strong> of{' '}
             {playersQueue.length} players
           </span>
-          {(playerSearchQuery || playerRoleFilter !== 'ALL' || playerStatusFilter !== 'ALL' || playerTournamentFilter !== 'ALL') && (
+          {(playerSearchQuery || playerRoleFilter !== 'ALL' || playerStatusFilter !== 'ALL' || playerTournamentFilter !== 'ALL' || playerRegStatusFilter !== 'ALL') && (
             <button
               onClick={() => {
                 setPlayerSearchQuery('');
                 setPlayerRoleFilter('ALL');
                 setPlayerStatusFilter('ALL');
                 setPlayerTournamentFilter('ALL');
+                setPlayerRegStatusFilter('ALL');
               }}
               className="text-amber-400 hover:underline font-semibold"
             >
@@ -1376,6 +1559,8 @@ export const AdminConsole: React.FC = () => {
                   const isCurrent = p.id === currentPlayer?.id;
                   const isSold = p.status === 'SOLD';
                   const isUnsold = p.status === 'UNSOLD';
+                  const regStatus = p.registrationStatus || 'CONFIRMED';
+                  const waitlistPos = waitlistPositionById.get(p.id);
                   const winningTeam = teams.find((t) => t.id === p.winningTeamId);
 
                   return (
@@ -1435,35 +1620,68 @@ export const AdminConsole: React.FC = () => {
                         {formatCurrency(p.basePrice)}
                       </td>
                       <td className="py-2.5 px-3.5">
-                        {isSold ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-black text-[10px] uppercase">
-                              SOLD {formatCurrency(p.soldPrice || 0)}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {regStatus === 'WAITING' ? (
+                            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black text-[10px] uppercase">
+                              WAITLIST #{waitlistPos || '?'}
                             </span>
-                            {winningTeam && (
-                              <span className="text-[10px] font-bold text-slate-400">
-                                to {winningTeam.code}
+                          ) : regStatus === 'CANCELLED' ? (
+                            <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-black text-[10px] uppercase">
+                              CANCELLED
+                            </span>
+                          ) : isSold ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-black text-[10px] uppercase">
+                                SOLD {formatCurrency(p.soldPrice || 0)}
                               </span>
-                            )}
-                          </div>
-                        ) : isUnsold ? (
-                          <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 font-black text-[10px] uppercase">
-                            UNSOLD
-                          </span>
-                        ) : isCurrent ? (
-                          <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px] uppercase">
-                            ON BLOCK
-                          </span>
-                        ) : (
-                          <span className="text-slate-500 text-[11px] font-medium">In Queue</span>
-                        )}
+                              {winningTeam && (
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  to {winningTeam.code}
+                                </span>
+                              )}
+                            </div>
+                          ) : isUnsold ? (
+                            <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 font-black text-[10px] uppercase">
+                              UNSOLD
+                            </span>
+                          ) : isCurrent ? (
+                            <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px] uppercase">
+                              ON BLOCK
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold uppercase">
+                              Confirmed
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          {(regStatus === 'WAITING' || regStatus === 'CANCELLED') && (
+                            <button
+                              type="button"
+                              onClick={() => handlePromotePlayer(p.id)}
+                              title="Promote to Confirmed list"
+                              className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/40 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                            >
+                              <ArrowUpCircle className="w-3.5 h-3.5" />
+                              <span>Promote</span>
+                            </button>
+                          )}
+                          {regStatus !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelPlayer(p.id, p.name)}
+                              title="Cancel registration (auto-promotes next Waitlist player)"
+                              className="p-1 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-400 border border-slate-700 transition-colors"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleSelectPlayer(p.id)}
-                            disabled={isSold || isCurrent}
+                            disabled={isSold || isCurrent || regStatus !== 'CONFIRMED'}
                             className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/30 text-[11px] font-bold transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             {isCurrent ? 'Active' : 'Place on Block'}
@@ -1499,6 +1717,8 @@ export const AdminConsole: React.FC = () => {
               const isCurrent = p.id === currentPlayer?.id;
               const isSold = p.status === 'SOLD';
               const isUnsold = p.status === 'UNSOLD';
+              const regStatus = p.registrationStatus || 'CONFIRMED';
+              const waitlistPos = waitlistPositionById.get(p.id);
 
               return (
                 <div
@@ -1506,6 +1726,10 @@ export const AdminConsole: React.FC = () => {
                   className={`relative flex items-center gap-3 p-3 rounded-2xl border text-left transition-all ${
                     isCurrent
                       ? 'bg-amber-500/20 border-amber-400 ring-2 ring-amber-400/50 shadow-lg'
+                      : regStatus === 'CANCELLED'
+                      ? 'bg-slate-900/40 border-rose-500/30 opacity-60'
+                      : regStatus === 'WAITING'
+                      ? 'bg-amber-950/20 border-amber-500/30'
                       : isSold
                       ? 'bg-slate-900/50 border-slate-800 opacity-60'
                       : 'bg-slate-800/40 border-slate-800 hover:border-slate-700 hover:bg-slate-800/70'
@@ -1514,7 +1738,7 @@ export const AdminConsole: React.FC = () => {
                   {/* Clickable Area to Select Player onto Block */}
                   <button
                     onClick={() => handleSelectPlayer(p.id)}
-                    disabled={isSold}
+                    disabled={isSold || regStatus !== 'CONFIRMED'}
                     className="flex items-center gap-3 flex-1 min-w-0 text-left disabled:cursor-not-allowed"
                   >
                     <div className="relative w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-slate-800 border border-slate-700">
@@ -1558,8 +1782,16 @@ export const AdminConsole: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="mt-1">
-                        {isSold ? (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {regStatus === 'WAITING' ? (
+                          <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            WAITLIST #{waitlistPos || '?'}
+                          </span>
+                        ) : regStatus === 'CANCELLED' ? (
+                          <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                            CANCELLED
+                          </span>
+                        ) : isSold ? (
                           <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                             SOLD {formatCurrency(p.soldPrice || 0)}
                           </span>
@@ -1572,8 +1804,8 @@ export const AdminConsole: React.FC = () => {
                             ON BLOCK
                           </span>
                         ) : (
-                          <span className="text-[9px] uppercase font-medium text-slate-500">
-                            Lot #{p.orderIndex}
+                          <span className="text-[9px] uppercase font-bold text-emerald-400">
+                            Confirmed • Lot #{p.orderIndex}
                           </span>
                         )}
                       </div>
@@ -1582,6 +1814,32 @@ export const AdminConsole: React.FC = () => {
 
                   {/* Action Buttons */}
                   <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                    {(regStatus === 'WAITING' || regStatus === 'CANCELLED') && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePromotePlayer(p.id);
+                        }}
+                        title="Promote to Confirmed"
+                        className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/40 transition-colors shadow-sm"
+                      >
+                        <ArrowUpCircle className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {regStatus !== 'CANCELLED' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCancelPlayer(p.id, p.name);
+                        }}
+                        title="Cancel registration (promotes next waitlist player)"
+                        className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-amber-500 hover:text-slate-950 text-amber-400 border border-slate-700 transition-colors shadow-sm"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -2916,6 +3174,123 @@ export const AdminConsole: React.FC = () => {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Per-Tournament Limits & Waiting List Modal */}
+      {isTournamentLimitsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                  <Sliders className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display font-black text-base text-white">
+                    Tournament Capacity &amp; Waiting List Limits
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Set Total Players, Lock-in Count (Confirmed), and Waiting List Limit per tournament
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTournamentLimitsModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTournamentLimits} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  Select Tournament
+                </label>
+                <select
+                  value={limitsTournamentId}
+                  onChange={(e) => handleSelectLimitsTournament(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
+                >
+                  {tournaments.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {formatTournamentName(t.name)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Total Players
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="e.g. 120"
+                    value={limitsMaxPlayers}
+                    onChange={(e) => setLimitsMaxPlayers(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400"
+                  />
+                  <span className="text-[10px] text-slate-500 mt-1 block">Blank = unlimited</span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300 mb-1.5">
+                    Lock-in Count
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="e.g. 80"
+                    value={limitsLockInCount}
+                    onChange={(e) => setLimitsLockInCount(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-emerald-400"
+                  />
+                  <span className="text-[10px] text-slate-500 mt-1 block">Max confirmed slots</span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1.5">
+                    Waiting List Limit
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="e.g. 40"
+                    value={limitsWaitingListLimit}
+                    onChange={(e) => setLimitsWaitingListLimit(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-bold focus:outline-none focus:border-amber-400"
+                  />
+                  <span className="text-[10px] text-slate-500 mt-1 block">Blank = up to Total</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/60 text-xs text-slate-300 leading-relaxed">
+                Example: Set <strong>Total Players = 120</strong> and <strong>Lock-in Count = 80</strong>. First 80 players are <strong>Confirmed</strong>; players 81–120 join the <strong>Waiting List</strong>. Cancelling a Confirmed player automatically promotes #1 from the Waiting List.
+              </div>
+
+              <div className="pt-2 border-t border-slate-800 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsTournamentLimitsModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingTournamentLimits}
+                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-display font-black uppercase tracking-wider shadow-lg shadow-amber-500/25 disabled:opacity-50"
+                >
+                  {isSavingTournamentLimits ? 'Saving...' : 'Save Limits'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

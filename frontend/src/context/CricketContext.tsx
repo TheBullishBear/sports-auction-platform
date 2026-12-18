@@ -31,6 +31,10 @@ interface CricketContextType {
   startInnings: (inningsNumber: number, strikerId: string, nonStrikerId: string, bowlerId: string) => Promise<boolean>;
   createTournament: (tournament: Tournament) => Promise<boolean>;
   deleteTournament: (id: string) => Promise<boolean>;
+  updateTournamentLimits: (
+    id: string,
+    limits: { maxPlayers?: number | null; lockInCount?: number | null; waitingListLimit?: number | null }
+  ) => Promise<{ success: boolean; tournament?: Tournament; promotedCount?: number }>;
 }
 
 const CricketContext = createContext<CricketContextType | null>(null);
@@ -346,6 +350,30 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const updateTournamentLimits = async (
+    id: string,
+    limits: { maxPlayers?: number | null; lockInCount?: number | null; waitingListLimit?: number | null }
+  ): Promise<{ success: boolean; tournament?: Tournament; promotedCount?: number }> => {
+    try {
+      const res = await fetch(`/api/cricket/tournaments/${encodeURIComponent(id)}/limits`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(limits),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          await loadTournaments();
+          return data;
+        }
+      }
+      return { success: false };
+    } catch (e) {
+      console.error('Error updating tournament limits:', e);
+      return { success: false };
+    }
+  };
+
   return (
     <CricketContext.Provider
       value={{
@@ -367,6 +395,7 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
         startInnings,
         createTournament,
         deleteTournament,
+        updateTournamentLimits,
       }}
     >
       {children}

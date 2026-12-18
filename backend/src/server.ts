@@ -142,6 +142,16 @@ app.delete('/api/players/:id', (req: Request, res: Response) => {
   res.json(result);
 });
 
+app.post('/api/players/:id/cancel', (req: Request, res: Response) => {
+  const result = stateMachine.cancelPlayerRegistration(req.params.id);
+  res.json(result);
+});
+
+app.post('/api/players/:id/promote', (req: Request, res: Response) => {
+  const result = stateMachine.promotePlayer(req.params.id);
+  res.json(result);
+});
+
 app.delete('/api/players', (_req: Request, res: Response) => {
   const result = stateMachine.clearAllPlayers();
   res.json(result);
@@ -186,6 +196,16 @@ app.post('/api/cricket/tournaments', (req: Request, res: Response) => {
   const t = cricketDb.createTournament(req.body);
   io.emit('tournaments:update');
   res.json(t);
+});
+
+app.put('/api/cricket/tournaments/:id/limits', (req: Request, res: Response) => {
+  const updated = cricketDb.updateTournamentLimits(req.params.id, req.body || {});
+  if (!updated) {
+    return res.status(404).json({ success: false, message: 'Tournament not found' });
+  }
+  const promoted = stateMachine.syncTournamentLimits(updated.id);
+  io.emit('tournaments:update');
+  res.json({ success: true, tournament: updated, promotedCount: promoted.length });
 });
 
 app.delete('/api/cricket/tournaments/:id', (req: Request, res: Response) => {
@@ -440,6 +460,22 @@ io.on('connection', (socket: Socket) => {
     'auctioneer:delete_player',
     (data: { playerId: string }, callback?: (res: any) => void) => {
       const res = stateMachine.deletePlayer(data.playerId);
+      if (callback) callback(res);
+    }
+  );
+
+  socket.on(
+    'auctioneer:cancel_player',
+    (data: { playerId: string }, callback?: (res: any) => void) => {
+      const res = stateMachine.cancelPlayerRegistration(data.playerId);
+      if (callback) callback(res);
+    }
+  );
+
+  socket.on(
+    'auctioneer:promote_player',
+    (data: { playerId: string }, callback?: (res: any) => void) => {
+      const res = stateMachine.promotePlayer(data.playerId);
       if (callback) callback(res);
     }
   );

@@ -397,6 +397,26 @@ class CricketDatabaseManager {
         this.saveToDisk();
         return t;
     }
+    updateTournamentLimits(id, limits) {
+        const existing = this.tournaments.get(id);
+        if (!existing)
+            return null;
+        const cleanLimit = (val) => {
+            if (val === null || val === undefined || Number.isNaN(Number(val)))
+                return undefined;
+            const num = Math.floor(Number(val));
+            return num > 0 ? num : undefined;
+        };
+        const updated = {
+            ...existing,
+            maxPlayers: limits.maxPlayers !== undefined ? cleanLimit(limits.maxPlayers) : existing.maxPlayers,
+            lockInCount: limits.lockInCount !== undefined ? cleanLimit(limits.lockInCount) : existing.lockInCount,
+            waitingListLimit: limits.waitingListLimit !== undefined ? cleanLimit(limits.waitingListLimit) : existing.waitingListLimit,
+        };
+        this.tournaments.set(id, updated);
+        this.saveToDisk();
+        return updated;
+    }
     deleteTournament(id) {
         const existing = this.tournaments.get(id);
         if (!existing)

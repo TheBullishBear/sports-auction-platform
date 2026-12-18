@@ -228,6 +228,8 @@ export class DatabaseManager {
     villageName?: string;
     tournamentId?: string;
     tournamentName?: string;
+    registrationStatus?: 'CONFIRMED' | 'WAITING' | 'CANCELLED';
+    registeredAt?: number;
     role: any;
     country?: string;
     isOverseas?: boolean;
@@ -236,7 +238,7 @@ export class DatabaseManager {
     stats?: any;
   }): Player {
     const nextIndex = this.players.size + 1;
-    const id = `player-${Date.now()}`;
+    const id = `player-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const resolvedVillage = data.villageName ? data.villageName.trim() : undefined;
     const resolvedCity = data.city ? data.city.trim() : resolvedVillage;
     const newPlayer: Player = {
@@ -250,6 +252,8 @@ export class DatabaseManager {
       villageName: resolvedVillage,
       tournamentId: data.tournamentId ? data.tournamentId.trim() : undefined,
       tournamentName: data.tournamentName ? data.tournamentName.trim() : undefined,
+      registrationStatus: data.registrationStatus || 'CONFIRMED',
+      registeredAt: data.registeredAt || Date.now(),
       role: data.role || 'Batter',
       country: data.country ? data.country.trim() : 'India',
       isOverseas: !!data.isOverseas,
@@ -320,6 +324,78 @@ export class DatabaseManager {
 
     this.persistPlayersToDisk();
     return { success: true, deletedPlayer: p };
+  }
+
+  public getTournamentRegistrationBuckets(tournamentId: string): {
+    confirmed: Player[];
+    waiting: Player[];
+    cancelled: Player[];
+  } {
+    const tournPlayers = this.getAllPlayers().filter((p) => p.tournamentId === tournamentId);
+    const confirmed = tournPlayers.filter((p) => (p.registrationStatus || 'CONFIRMED') === 'CONFIRMED');
+    const waiting = tournPlayers
+      .filter((p) => p.registrationStatus === 'WAITING')
+      .sort((a, b) => (a.registeredAt || a.orderIndex) - (b.registeredAt || b.orderIndex));
+    const cancelled = tournPlayers.filter((p) => p.registrationStatus === 'CANCELLED');
+    return { confirmed, waiting, cancelled };
+  }
+
+  public promoteNextWaitlistedPlayer(
+    tournamentId?: string,
+    lockInCount?: number | null
+  ): Player | null {
+    if (!tournamentId) return null;
+    const { confirmed, waiting } = this.getTournamentRegistrationBuckets(tournamentId);
+    if (waiting.length === 0) return null;
+    if (lockInCount && lockInCount > 0 && confirmed.length >= lockInCount) {
+      return null;
+    }
+    const nextCandidate = waiting[0];
+    const promoted: Player = { ...nextCandidate, registrationStatus: 'CONFIRMED' };
+    this.players.set(promoted.id, promoted);
+    this.persistPlayersToDisk();
+    return { ...promoted };
+  }
+
+  public cancelPlayerRegistration(
+    id: string,
+    lockInCount?: number | null
+  ): { cancelledPlayer: Player; promotedPlayer: Player | null } {
+    const p = this.players.get(id);
+    if (!p) throw new Error(`Player ${id} not found`);
+
+    const wasConfirmed = (p.registrationStatus || 'CONFIRMED') === 'CONFIRMED';
+
+    if (this.session.currentPlayerId === id) {
+      this.session.currentPlayerId = null;
+      this.session.status = 'IDLE';
+      this.session.lastHighBid = null;
+      this.session.lastBidTimestamp = null;
+      this.persistSession();
+    }
+
+    const cancelledPlayer: Player = {
+      ...p,
+      registrationStatus: 'CANCELLED',
+      status: p.status === 'ON_BLOCK' ? 'UPCOMING' : p.status,
+    };
+    this.players.set(id, cancelledPlayer);
+    this.persistPlayersToDisk();
+
+    const promotedPlayer = wasConfirmed
+      ? this.promoteNextWaitlistedPlayer(p.tournamentId, lockInCount)
+      : null;
+
+    return { cancelledPlayer: { ...cancelledPlayer }, promotedPlayer };
+  }
+
+  public promotePlayer(id: string): Player {
+    const p = this.players.get(id);
+    if (!p) throw new Error(`Player ${id} not found`);
+    const updated: Player = { ...p, registrationStatus: 'CONFIRMED' };
+    this.players.set(id, updated);
+    this.persistPlayersToDisk();
+    return { ...updated };
   }
 
   public clearAllPlayers(): { success: boolean; removedCount: number } {
