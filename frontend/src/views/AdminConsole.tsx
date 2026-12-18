@@ -233,11 +233,14 @@ export const AdminConsole: React.FC = () => {
             <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto mb-3 shadow-lg">
               <Lock className="w-7 h-7" />
             </div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-1">
+              SHREE DOMBIVLI K.V.O. SEVA SAMAJ (YUVAPANKH)
+            </p>
             <h2 className="font-display font-black text-2xl text-white tracking-wide">
-              AUCTIONEER SECURITY CHECKPOINT
+              RAJHANS CUP 2027 — ORGANIZER CONSOLE
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Authorized access only. Drop hammer, adjust timers, and control the bidding floor.
+              Authorized tournament administrator login. Players can use the official tournament links below.
             </p>
           </div>
 
@@ -277,6 +280,21 @@ export const AdminConsole: React.FC = () => {
               <span>{isVerifyingAuth ? 'Verifying...' : 'Verify & Access Console'}</span>
             </button>
           </form>
+
+          <div className="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-center gap-2 text-xs">
+            <a
+              href="#register"
+              className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold transition"
+            >
+              Player Registration
+            </a>
+            <a
+              href="#cricket-tournament"
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-semibold transition"
+            >
+              Tournament Schedule &amp; Stats
+            </a>
+          </div>
         </div>
       </div>
     );

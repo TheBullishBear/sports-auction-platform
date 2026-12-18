@@ -14,6 +14,13 @@ const cricketDb_1 = require("./cricketDb");
 const pgStore_1 = require("./pgStore");
 const app = (0, express_1.default)();
 const server = http_1.default.createServer(app);
+// Standard security headers for browser & Safe Browsing trust
+app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+});
 // Enable CORS for frontend Vite dev server or standalone clients
 app.use((0, cors_1.default)({
     origin: '*',
