@@ -124,6 +124,10 @@ export const AdminConsole: React.FC = () => {
   const [newPlayerRole, setNewPlayerRole] = useState<'Batter' | 'Bowler' | 'All-Rounder' | 'Wicketkeeper'>('Batter');
   const [newPlayerBasePrice, setNewPlayerBasePrice] = useState<number>(20000000);
   const [newPlayerAvatarUrl, setNewPlayerAvatarUrl] = useState<string>('');
+  const [newPlayerTournamentId, setNewPlayerTournamentId] = useState<string>('');
+  const [newPlayerVillageName, setNewPlayerVillageName] = useState<string>('');
+  const [newPlayerContactNumber, setNewPlayerContactNumber] = useState<string>('');
+  const [newPlayerPlacement, setNewPlayerPlacement] = useState<'CONFIRMED' | 'AUTO'>('CONFIRMED');
 
   // Player Catalogue Search & Filters
   const [playerSearchQuery, setPlayerSearchQuery] = useState<string>('');
@@ -588,6 +592,10 @@ export const AdminConsole: React.FC = () => {
     setNewPlayerRole('Batter');
     setNewPlayerBasePrice(snapshot?.session.minBasePrice || 20000000);
     setNewPlayerAvatarUrl('');
+    setNewPlayerTournamentId(playerTournamentFilter !== 'ALL' ? playerTournamentFilter : (tournaments[0]?.id || ''));
+    setNewPlayerVillageName('');
+    setNewPlayerContactNumber('');
+    setNewPlayerPlacement('CONFIRMED');
   };
 
   const handleApplyCommonBasePrice = async (amount: number, applyToAll: boolean = true) => {
@@ -621,12 +629,19 @@ export const AdminConsole: React.FC = () => {
       return;
     }
 
+    const selectedTourn = tournaments.find((t) => t.id === newPlayerTournamentId);
     const payload = {
-      name: newPlayerName.trim(),
+      name: newPlayerName.trim().toUpperCase(),
       role: newPlayerRole,
       basePrice: Number(newPlayerBasePrice),
       avatarUrl: newPlayerAvatarUrl.trim() || undefined,
+      tournamentId: selectedTourn?.id || undefined,
+      tournamentName: selectedTourn?.name ? formatTournamentName(selectedTourn.name) : undefined,
+      villageName: newPlayerVillageName.trim() || undefined,
+      city: newPlayerVillageName.trim() || undefined,
+      contactNumber: newPlayerContactNumber.trim() || undefined,
       source: 'admin' as const,
+      registrationStatus: newPlayerPlacement === 'CONFIRMED' ? ('CONFIRMED' as const) : undefined,
     };
 
     const res = await addNewPlayer(payload);
@@ -1340,7 +1355,10 @@ export const AdminConsole: React.FC = () => {
 
             {/* Prominent Add New Player Button */}
             <button
-              onClick={() => setIsAddingPlayer(true)}
+              onClick={() => {
+                resetNewPlayerForm();
+                setIsAddingPlayer(true);
+              }}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-amber-500/25"
             >
               <UserPlus className="w-4 h-4 fill-slate-950" />
@@ -2554,20 +2572,83 @@ export const AdminConsole: React.FC = () => {
               </div>
 
               {/* Category / Role */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Category / Role *
-                </label>
-                <select
-                  value={newPlayerRole}
-                  onChange={(e) => setNewPlayerRole(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
-                >
-                  <option value="Batter">Batter</option>
-                  <option value="Bowler">Bowler</option>
-                  <option value="All-Rounder">All-Rounder</option>
-                  <option value="Wicketkeeper">Wicketkeeper</option>
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Category / Role *
+                  </label>
+                  <select
+                    value={newPlayerRole}
+                    onChange={(e) => setNewPlayerRole(e.target.value as any)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
+                  >
+                    <option value="Batter">Batter</option>
+                    <option value="Bowler">Bowler</option>
+                    <option value="All-Rounder">All-Rounder</option>
+                    <option value="Wicketkeeper">Wicketkeeper</option>
+                  </select>
+                </div>
+
+                {tournaments.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                      Tournament
+                    </label>
+                    <select
+                      value={newPlayerTournamentId}
+                      onChange={(e) => setNewPlayerTournamentId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
+                    >
+                      <option value="">Unassigned / General Pool</option>
+                      {tournaments.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {formatTournamentName(t.name)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Committee / Contact & Village (Optional) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    List Placement
+                  </label>
+                  <select
+                    value={newPlayerPlacement}
+                    onChange={(e) => setNewPlayerPlacement(e.target.value as 'CONFIRMED' | 'AUTO')}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/40 text-emerald-300 text-xs font-bold focus:outline-none focus:border-emerald-400"
+                  >
+                    <option value="CONFIRMED">Confirmed List (Direct / Committee)</option>
+                    <option value="AUTO">Follow Lock-in Rule</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    WhatsApp Number
+                  </label>
+                  <input
+                    type="tel"
+                    value={newPlayerContactNumber}
+                    onChange={(e) => setNewPlayerContactNumber(e.target.value.replace(/\D/g, ''))}
+                    placeholder="10-digit number"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Village Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newPlayerVillageName}
+                    onChange={(e) => setNewPlayerVillageName(e.target.value)}
+                    placeholder="e.g. KODAY"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-400"
+                  />
+                </div>
               </div>
 
               {/* Base Reserve Price */}
