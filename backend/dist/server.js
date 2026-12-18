@@ -119,10 +119,6 @@ app.delete('/api/players/:id', (req, res) => {
     const result = stateMachine.deletePlayer(req.params.id);
     res.json(result);
 });
-app.post('/api/players/:id/cancel', (req, res) => {
-    const result = stateMachine.cancelPlayerRegistration(req.params.id);
-    res.json(result);
-});
 app.post('/api/players/:id/promote', (req, res) => {
     const result = stateMachine.promotePlayer(req.params.id);
     res.json(result);
@@ -335,11 +331,6 @@ io.on('connection', (socket) => {
     });
     socket.on('auctioneer:delete_player', (data, callback) => {
         const res = stateMachine.deletePlayer(data.playerId);
-        if (callback)
-            callback(res);
-    });
-    socket.on('auctioneer:cancel_player', (data, callback) => {
-        const res = stateMachine.cancelPlayerRegistration(data.playerId);
         if (callback)
             callback(res);
     });

@@ -10,10 +10,10 @@ export const formatTournamentName = (name?: string): string =>
 export interface TournamentCapacityStats {
   confirmedCount: number;
   waitingCount: number;
-  cancelledCount: number;
   activeCount: number;
   maxPlayers: number | null;
   lockInCount: number | null;
+  confirmedCap: number | null;
   waitingListLimit: number | null;
   isFull: boolean;
   isWaitlistNext: boolean;
@@ -22,7 +22,9 @@ export interface TournamentCapacityStats {
 }
 
 /**
- * Computes live confirmed/waiting/cancelled counts and FIFO waitlist positions for a tournament.
+ * Computes live confirmed/waiting counts and FIFO waitlist positions for a tournament.
+ * Once the confirmed bucket (lockInCount, or maxPlayers if lockInCount is unset) is full,
+ * every new registration goes into the Waiting List.
  */
 export const getTournamentCapacityStats = (
   allPlayers: Player[],
@@ -38,7 +40,6 @@ export const getTournamentCapacityStats = (
   const waiting = scoped
     .filter((p) => p.registrationStatus === 'WAITING')
     .sort((a, b) => (a.registeredAt || a.orderIndex) - (b.registeredAt || b.orderIndex));
-  const cancelled = scoped.filter((p) => p.registrationStatus === 'CANCELLED');
 
   waiting.forEach((p, idx) => {
     waitlistPositionMap.set(p.id, idx + 1);
@@ -46,26 +47,26 @@ export const getTournamentCapacityStats = (
 
   const maxPlayers = tournament?.maxPlayers && tournament.maxPlayers > 0 ? tournament.maxPlayers : null;
   const lockInCount = tournament?.lockInCount && tournament.lockInCount > 0 ? tournament.lockInCount : null;
+  const confirmedCap = lockInCount ?? maxPlayers;
   const waitingListLimit =
     tournament?.waitingListLimit && tournament.waitingListLimit > 0 ? tournament.waitingListLimit : null;
 
   const activeCount = confirmed.length + waiting.length;
-  const totalCapReached = maxPlayers !== null && activeCount >= maxPlayers;
-  const lockInReached = lockInCount !== null && confirmed.length >= lockInCount;
+  const confirmedBucketFull = confirmedCap !== null && confirmed.length >= confirmedCap;
   const waitlistCapReached =
-    lockInReached && waitingListLimit !== null && waiting.length >= waitingListLimit;
+    confirmedBucketFull && waitingListLimit !== null && waiting.length >= waitingListLimit;
 
-  const isFull = totalCapReached || waitlistCapReached;
-  const isWaitlistNext = !isFull && lockInReached;
+  const isFull = waitlistCapReached;
+  const isWaitlistNext = !isFull && confirmedBucketFull;
   const nextWaitlistPosition = isWaitlistNext ? waiting.length + 1 : null;
 
   return {
     confirmedCount: confirmed.length,
     waitingCount: waiting.length,
-    cancelledCount: cancelled.length,
     activeCount,
     maxPlayers,
     lockInCount,
+    confirmedCap,
     waitingListLimit,
     isFull,
     isWaitlistNext,

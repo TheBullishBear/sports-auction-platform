@@ -390,29 +390,28 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
             }`}
           >
-            {isWaitlisted ? `Waiting List • Position #${waitlistNum || '?'}` : 'Official Registration Verified'}
+            {isWaitlisted ? `Waiting List • Position #${waitlistNum || '?'}` : 'Confirmed List • Verified'}
           </span>
 
           <h2 className="font-display font-black text-3xl text-white mt-3">
-            {isWaitlisted ? 'Added to Waiting List!' : 'Registration Confirmed!'}
+            {isWaitlisted ? 'You are in the Waiting List' : 'You are into the Confirmed List!'}
           </h2>
           <p className="text-[20px] leading-relaxed text-slate-300 mt-2 max-w-2xl mx-auto">
             {isWaitlisted ? (
               <>
-                <strong>{registeredPlayer.name}</strong> has been placed on the{' '}
-                <strong className="text-amber-300">Waiting List (#{waitlistNum || '?'})</strong> for{' '}
-                <strong className="text-amber-300">
-                  {formatTournamentName(registeredPlayer.tournamentName || activeTournament?.name) || 'the tournament'}
-                </strong>
-                . If any confirmed player cancels, waiting list players will be given a chance.
+                <strong>{registeredPlayer.name}</strong> — You are in waiting list. If you get into confirmed list our team will contact you.{' '}
+                <span className="text-amber-300 font-bold">
+                  ({formatTournamentName(registeredPlayer.tournamentName || activeTournament?.name) || 'Tournament'} • Waitlist #{waitlistNum || '?'})
+                </span>
               </>
             ) : (
               <>
-                <strong>{registeredPlayer.name}</strong> has been enrolled into{' '}
+                <strong>{registeredPlayer.name}</strong>, you are into the{' '}
+                <strong className="text-emerald-300">Confirmed List</strong> for{' '}
                 <strong className="text-amber-300">
-                  {formatTournamentName(registeredPlayer.tournamentName || activeTournament?.name) || 'the 2026 Premier League'}
-                </strong>{' '}
-                live auction pool.
+                  {formatTournamentName(registeredPlayer.tournamentName || activeTournament?.name) || 'the tournament'}
+                </strong>
+                !
               </>
             )}
           </p>
@@ -657,9 +656,9 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                   ? `Waiting List Open (#${capacityStats.nextWaitlistPosition})`
                   : 'Player Enrollment Open'}
               </span>
-              {capacityStats.lockInCount && (
+              {capacityStats.confirmedCap && (
                 <span className="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 text-xs font-mono font-bold">
-                  Confirmed: {capacityStats.confirmedCount}/{capacityStats.lockInCount}
+                  Confirmed: {capacityStats.confirmedCount}/{capacityStats.confirmedCap}
                 </span>
               )}
               {activeTournament?.category && (
@@ -780,8 +779,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
         <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs sm:text-sm flex items-start gap-2.5 shadow-lg">
           <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <div>
-            <strong>Waiting List Active:</strong> All {capacityStats.lockInCount} confirmed slots are filled. Submitting now places you at{' '}
-            <strong className="text-amber-300">Waiting List #{capacityStats.nextWaitlistPosition}</strong> — if a confirmed player cancels, waiting list players will be given a chance.
+            <strong>Waiting List Open:</strong> All {capacityStats.confirmedCap} confirmed slots are filled. Submitting now places you in the{' '}
+            <strong className="text-amber-300">Waiting List (#{capacityStats.nextWaitlistPosition})</strong> — if you get into the confirmed list our team will contact you.
           </div>
         </div>
       ) : null}

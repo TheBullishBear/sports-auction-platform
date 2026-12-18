@@ -35,7 +35,7 @@ export interface Player {
   villageName?: string;
   tournamentId?: string;
   tournamentName?: string;
-  registrationStatus?: 'CONFIRMED' | 'WAITING' | 'CANCELLED';
+  registrationStatus?: 'CONFIRMED' | 'WAITING';
   registeredAt?: number;
   country: string;
   role: PlayerRole;

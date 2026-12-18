@@ -39,7 +39,6 @@ import {
   Radio,
   Power,
   Download,
-  Ban,
   ArrowUpCircle,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
@@ -65,7 +64,6 @@ export const AdminConsole: React.FC = () => {
     updatePlayer,
     addNewPlayer,
     deletePlayer,
-    cancelPlayerRegistration,
     promotePlayer,
     clearAllPlayers,
     setCommonMinBasePrice,
@@ -131,7 +129,7 @@ export const AdminConsole: React.FC = () => {
   const [playerSearchQuery, setPlayerSearchQuery] = useState<string>('');
   const [playerRoleFilter, setPlayerRoleFilter] = useState<string>('ALL');
   const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'UPCOMING' | 'SOLD' | 'UNSOLD'>('ALL');
-  const [playerRegStatusFilter, setPlayerRegStatusFilter] = useState<'ALL' | 'CONFIRMED' | 'WAITING' | 'CANCELLED'>('ALL');
+  const [playerRegStatusFilter, setPlayerRegStatusFilter] = useState<'ALL' | 'CONFIRMED' | 'WAITING'>('ALL');
   const [playerTournamentFilter, setPlayerTournamentFilter] = useState<string>('ALL');
   const [playerViewMode, setPlayerViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
@@ -490,7 +488,7 @@ export const AdminConsole: React.FC = () => {
   };
 
   const handleDeletePlayer = async (id: string, name: string) => {
-    if (window.confirm(`Are you sure you want to delete "${name}" from the auction pool? This will remove the player permanently.`)) {
+    if (window.confirm(`Remove "${name}" from the tournament pool? If Confirmed, #1 in Waiting List will automatically move into the Confirmed list.`)) {
       const res = await deletePlayer(id);
       if (res.success) {
         if (editingPlayer?.id === id) {
@@ -499,17 +497,6 @@ export const AdminConsole: React.FC = () => {
         showFeedback(res.message || `🗑️ ${name} deleted successfully.`);
       } else {
         alert(res.message || 'Failed to delete player');
-      }
-    }
-  };
-
-  const handleCancelPlayer = async (id: string, name: string) => {
-    if (window.confirm(`Cancel registration for "${name}"? If a Waiting List player is queued, #1 will be promoted to Confirmed automatically.`)) {
-      const res = await cancelPlayerRegistration(id);
-      if (res.success) {
-        showFeedback(res.message);
-      } else {
-        alert(res.message || 'Failed to cancel registration');
       }
     }
   };
@@ -1453,7 +1440,6 @@ export const AdminConsole: React.FC = () => {
                   { id: 'ALL', label: 'All Reg' },
                   { id: 'CONFIRMED', label: 'Confirmed' },
                   { id: 'WAITING', label: 'Waitlist' },
-                  { id: 'CANCELLED', label: 'Cancelled' },
                 ] as const
               ).map((rs) => (
                 <button
@@ -1480,15 +1466,14 @@ export const AdminConsole: React.FC = () => {
               <span className="font-bold text-white">{formatTournamentName(selectedTournamentObj.name)}:</span>
               <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
                 Confirmed: {selectedTournamentStats.confirmedCount}
-                {selectedTournamentStats.lockInCount ? ` / ${selectedTournamentStats.lockInCount}` : ''}
+                {selectedTournamentStats.confirmedCap ? ` / ${selectedTournamentStats.confirmedCap}` : ''}
               </span>
               <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
                 Waiting List: {selectedTournamentStats.waitingCount}
                 {selectedTournamentStats.waitingListLimit ? ` / ${selectedTournamentStats.waitingListLimit}` : ''}
               </span>
               <span className="px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700 font-bold">
-                Total Active: {selectedTournamentStats.activeCount}
-                {selectedTournamentStats.maxPlayers ? ` / ${selectedTournamentStats.maxPlayers}` : ' (Unlimited)'}
+                Total Registered: {selectedTournamentStats.activeCount}
               </span>
             </div>
             <button
@@ -1625,10 +1610,6 @@ export const AdminConsole: React.FC = () => {
                             <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black text-[10px] uppercase">
                               WAITLIST #{waitlistPos || '?'}
                             </span>
-                          ) : regStatus === 'CANCELLED' ? (
-                            <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-black text-[10px] uppercase">
-                              CANCELLED
-                            </span>
                           ) : isSold ? (
                             <div className="flex items-center gap-1.5">
                               <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-black text-[10px] uppercase">
@@ -1657,7 +1638,7 @@ export const AdminConsole: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {(regStatus === 'WAITING' || regStatus === 'CANCELLED') && (
+                          {regStatus === 'WAITING' && (
                             <button
                               type="button"
                               onClick={() => handlePromotePlayer(p.id)}
@@ -1666,16 +1647,6 @@ export const AdminConsole: React.FC = () => {
                             >
                               <ArrowUpCircle className="w-3.5 h-3.5" />
                               <span>Promote</span>
-                            </button>
-                          )}
-                          {regStatus !== 'CANCELLED' && (
-                            <button
-                              type="button"
-                              onClick={() => handleCancelPlayer(p.id, p.name)}
-                              title="Cancel registration (auto-promotes next Waitlist player)"
-                              className="p-1 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-400 border border-slate-700 transition-colors"
-                            >
-                              <Ban className="w-3.5 h-3.5" />
                             </button>
                           )}
                           <button
@@ -1726,8 +1697,6 @@ export const AdminConsole: React.FC = () => {
                   className={`relative flex items-center gap-3 p-3 rounded-2xl border text-left transition-all ${
                     isCurrent
                       ? 'bg-amber-500/20 border-amber-400 ring-2 ring-amber-400/50 shadow-lg'
-                      : regStatus === 'CANCELLED'
-                      ? 'bg-slate-900/40 border-rose-500/30 opacity-60'
                       : regStatus === 'WAITING'
                       ? 'bg-amber-950/20 border-amber-500/30'
                       : isSold
@@ -1787,10 +1756,6 @@ export const AdminConsole: React.FC = () => {
                           <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
                             WAITLIST #{waitlistPos || '?'}
                           </span>
-                        ) : regStatus === 'CANCELLED' ? (
-                          <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
-                            CANCELLED
-                          </span>
                         ) : isSold ? (
                           <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                             SOLD {formatCurrency(p.soldPrice || 0)}
@@ -1814,7 +1779,7 @@ export const AdminConsole: React.FC = () => {
 
                   {/* Action Buttons */}
                   <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
-                    {(regStatus === 'WAITING' || regStatus === 'CANCELLED') && (
+                    {regStatus === 'WAITING' && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1825,19 +1790,6 @@ export const AdminConsole: React.FC = () => {
                         className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/40 transition-colors shadow-sm"
                       >
                         <ArrowUpCircle className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    {regStatus !== 'CANCELLED' && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleCancelPlayer(p.id, p.name);
-                        }}
-                        title="Cancel registration (promotes next waitlist player)"
-                        className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-amber-500 hover:text-slate-950 text-amber-400 border border-slate-700 transition-colors shadow-sm"
-                      >
-                        <Ban className="w-3.5 h-3.5" />
                       </button>
                     )}
                     <button
@@ -3271,7 +3223,7 @@ export const AdminConsole: React.FC = () => {
               </div>
 
               <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/60 text-xs text-slate-300 leading-relaxed">
-                Example: Set <strong>Total Players = 120</strong> and <strong>Lock-in Count = 80</strong>. First 80 players are <strong>Confirmed</strong>; players 81–120 join the <strong>Waiting List</strong>. Cancelling a Confirmed player automatically promotes #1 from the Waiting List.
+                Example: Set <strong>Lock-in Count = 80</strong>. First 80 players go into the <strong>Confirmed List</strong>; post that, all new players automatically go into the <strong>Waiting List</strong>. Leave Waiting List Limit blank for unlimited waitlist (or set a cap if desired). Deleting a Confirmed player automatically moves #1 from Waiting List into Confirmed.
               </div>
 
               <div className="pt-2 border-t border-slate-800 flex items-center justify-end gap-3">

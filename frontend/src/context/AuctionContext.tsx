@@ -75,13 +75,10 @@ interface AuctionContextType {
       avatarUrl?: string;
       stats?: any;
       source?: 'registration' | 'admin';
-      registrationStatus?: 'CONFIRMED' | 'WAITING' | 'CANCELLED';
+      registrationStatus?: 'CONFIRMED' | 'WAITING';
     }
   ) => Promise<{ success: boolean; message: string; player?: Player; waitlistPosition?: number }>;
   deletePlayer: (playerId: string) => Promise<{ success: boolean; message: string; promotedPlayer?: Player | null }>;
-  cancelPlayerRegistration: (
-    playerId: string
-  ) => Promise<{ success: boolean; message: string; cancelledPlayer?: Player; promotedPlayer?: Player | null }>;
   promotePlayer: (playerId: string) => Promise<{ success: boolean; message: string; player?: Player }>;
   clearAllPlayers: () => Promise<{ success: boolean; message: string; removedCount?: number }>;
   setCommonMinBasePrice: (
@@ -479,7 +476,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       avatarUrl?: string;
       stats?: any;
       source?: 'registration' | 'admin';
-      registrationStatus?: 'CONFIRMED' | 'WAITING' | 'CANCELLED';
+      registrationStatus?: 'CONFIRMED' | 'WAITING';
     }) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
@@ -524,27 +521,6 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     },
     []
   );
-
-  const cancelPlayerRegistration = useCallback(async (playerId: string) => {
-    if (socketRef.current?.connected) {
-      return new Promise<{
-        success: boolean;
-        message: string;
-        cancelledPlayer?: Player;
-        promotedPlayer?: Player | null;
-      }>((resolve) => {
-        socketRef.current?.emit('auctioneer:cancel_player', { playerId }, resolve);
-      });
-    }
-    try {
-      const res = await fetch(`${getApiBase()}/api/players/${encodeURIComponent(playerId)}/cancel`, {
-        method: 'POST',
-      });
-      return await res.json();
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'Failed to cancel player registration' };
-    }
-  }, []);
 
   const promotePlayer = useCallback(async (playerId: string) => {
     if (socketRef.current?.connected) {
@@ -687,7 +663,6 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updatePlayer,
         addNewPlayer,
         deletePlayer,
-        cancelPlayerRegistration,
         promotePlayer,
         clearAllPlayers,
         setCommonMinBasePrice,

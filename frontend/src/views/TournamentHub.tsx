@@ -20,7 +20,6 @@ import {
   MapPin,
   Phone,
   Sliders,
-  Ban,
   ArrowUpCircle,
 } from 'lucide-react';
 import { useCricket } from '../context/CricketContext';
@@ -45,7 +44,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
     deleteTournament,
     updateTournamentLimits,
   } = useCricket();
-  const { snapshot, formatCurrency, cancelPlayerRegistration, promotePlayer, deletePlayer } = useAuction();
+  const { snapshot, formatCurrency, promotePlayer, deletePlayer } = useAuction();
 
   const [activeTab, setActiveTab] = useState<'STANDINGS' | 'FIXTURES' | 'PLAYERS' | 'CAPS' | 'CREATE'>('STANDINGS');
 
@@ -64,7 +63,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
   const [createFeedback, setCreateFeedback] = useState<string | null>(null);
 
   // Per-tournament capacity & waitlist controls state
-  const [regStatusFilter, setRegStatusFilter] = useState<'ALL' | 'CONFIRMED' | 'WAITING' | 'CANCELLED'>('ALL');
+  const [regStatusFilter, setRegStatusFilter] = useState<'ALL' | 'CONFIRMED' | 'WAITING'>('ALL');
   const [playerActionFeedback, setPlayerActionFeedback] = useState<string | null>(null);
   const [editingLimitsId, setEditingLimitsId] = useState<string | null>(null);
   const [editMaxPlayers, setEditMaxPlayers] = useState<string>('');
@@ -302,15 +301,6 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
     }
   };
 
-  const handleCancelPlayer = async (playerId: string, playerName: string) => {
-    if (!window.confirm(`Cancel registration for "${playerName}"? If a Waiting List player exists, #1 in queue will be promoted automatically.`)) {
-      return;
-    }
-    const res = await cancelPlayerRegistration(playerId);
-    setPlayerActionFeedback(res.message);
-    setTimeout(() => setPlayerActionFeedback(null), 4500);
-  };
-
   const handlePromotePlayer = async (playerId: string) => {
     const res = await promotePlayer(playerId);
     setPlayerActionFeedback(res.message);
@@ -318,7 +308,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
   };
 
   const handleDeleteRegisteredPlayer = async (playerId: string, playerName: string) => {
-    if (!window.confirm(`Permanently delete "${playerName}"? If Confirmed, #1 in Waiting List will be promoted automatically.`)) {
+    if (!window.confirm(`Remove "${playerName}"? If Confirmed, #1 in Waiting List will move into Confirmed automatically.`)) {
       return;
     }
     const res = await deletePlayer(playerId);
@@ -720,21 +710,15 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
                     Confirmed: {currentCapacityStats.confirmedCount}
-                    {currentCapacityStats.lockInCount ? ` / ${currentCapacityStats.lockInCount}` : ''}
+                    {currentCapacityStats.confirmedCap ? ` / ${currentCapacityStats.confirmedCap}` : ''}
                   </span>
                   <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">
                     Waiting List: {currentCapacityStats.waitingCount}
                     {currentCapacityStats.waitingListLimit ? ` / ${currentCapacityStats.waitingListLimit}` : ''}
                   </span>
                   <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Total Active: {currentCapacityStats.activeCount}
-                    {currentCapacityStats.maxPlayers ? ` / ${currentCapacityStats.maxPlayers}` : ' (No cap)'}
+                    Total Registered: {currentCapacityStats.activeCount}
                   </span>
-                  {currentCapacityStats.cancelledCount > 0 && (
-                    <span className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">
-                      Cancelled: {currentCapacityStats.cancelledCount}
-                    </span>
-                  )}
                 </div>
 
                 <button
@@ -807,7 +791,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
 
               {/* Registration Status Filter Pills */}
               <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/70">
-                {(['ALL', 'CONFIRMED', 'WAITING', 'CANCELLED'] as const).map((st) => (
+                {(['ALL', 'CONFIRMED', 'WAITING'] as const).map((st) => (
                   <button
                     key={st}
                     type="button"
@@ -822,9 +806,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                       ? `All (${registeredForCurrent.length})`
                       : st === 'CONFIRMED'
                       ? `Confirmed (${currentCapacityStats.confirmedCount})`
-                      : st === 'WAITING'
-                      ? `Waiting List (${currentCapacityStats.waitingCount})`
-                      : `Cancelled (${currentCapacityStats.cancelledCount})`}
+                      : `Waiting List (${currentCapacityStats.waitingCount})`}
                   </button>
                 ))}
               </div>
@@ -856,9 +838,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                     <div
                       key={p.id}
                       className={`p-4 rounded-2xl border flex flex-col justify-between gap-3 shadow ${
-                        regStatus === 'CANCELLED'
-                          ? 'bg-slate-900/50 border-rose-500/30 opacity-75'
-                          : regStatus === 'WAITING'
+                        regStatus === 'WAITING'
                           ? 'bg-slate-900 border-amber-500/40'
                           : 'bg-slate-900 border-slate-800'
                       }`}
@@ -877,17 +857,13 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                             </span>
                           </div>
                           <div className="mt-1">
-                            {regStatus === 'CONFIRMED' ? (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-black uppercase">
-                                Confirmed
-                              </span>
-                            ) : regStatus === 'WAITING' ? (
+                            {regStatus === 'WAITING' ? (
                               <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black uppercase">
                                 Waiting List #{waitlistPos || '?'}
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-black uppercase">
-                                Cancelled
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-black uppercase">
+                                Confirmed
                               </span>
                             )}
                           </div>
@@ -913,7 +889,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                       </div>
 
                       <div className="pt-2 border-t border-slate-800/80 flex items-center justify-end gap-1.5">
-                        {(regStatus === 'WAITING' || regStatus === 'CANCELLED') && (
+                        {regStatus === 'WAITING' && (
                           <button
                             type="button"
                             onClick={() => handlePromotePlayer(p.id)}
@@ -923,21 +899,11 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({ onNavigateToScorer
                             <span>Promote</span>
                           </button>
                         )}
-                        {regStatus !== 'CANCELLED' && (
-                          <button
-                            type="button"
-                            onClick={() => handleCancelPlayer(p.id, p.name)}
-                            className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Cancel</span>
-                          </button>
-                        )}
                         <button
                           type="button"
                           onClick={() => handleDeleteRegisteredPlayer(p.id, p.name)}
                           className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500 text-slate-400 hover:text-white border border-slate-700 cursor-pointer transition"
-                          title={`Delete ${p.name}`}
+                          title={`Remove ${p.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
