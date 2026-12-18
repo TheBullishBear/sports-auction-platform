@@ -15,6 +15,7 @@ import {
 import { useAuction } from '../context/AuctionContext';
 
 export type ActiveView =
+  | 'home'
   | 'admin'
   | 'franchise'
   | 'public'
@@ -185,6 +186,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onSelectView }) => 
                   <Tv className="w-3.5 h-3.5 text-purple-400" />
                   <span>Auction Live Stadium</span>
                 </>
+              ) : currentView === 'admin' ? (
+                <>
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Organizer Admin Portal</span>
+                </>
+              ) : currentView === 'home' ? (
+                <>
+                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                  <span>RAJHANS CUP 2027</span>
+                </>
               ) : (
                 <>
                   <UserPlus className="w-3.5 h-3.5 text-emerald-400" />
@@ -197,6 +208,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onSelectView }) => 
 
         {/* Right Action Bar */}
         <div className="flex items-center gap-2.5">
+          {!isAdmin && currentView === 'home' && (
+            <a
+              href="#admin"
+              onClick={(e) => {
+                e.preventDefault();
+                onSelectView('admin');
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              <span>Admin Login</span>
+            </a>
+          )}
           {/* Admin Mode Player-View Preview Toggle */}
           {isAdmin && (
             <button

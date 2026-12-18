@@ -9,9 +9,10 @@ import { PlayerRegistration } from './views/PlayerRegistration';
 import { ScorerConsole } from './views/ScorerConsole';
 import { PublicMatchCenter } from './views/PublicMatchCenter';
 import { TournamentHub } from './views/TournamentHub';
+import { PublicHome } from './views/PublicHome';
 
 const parseViewFromUrl = (): ActiveView => {
-  if (typeof window === 'undefined') return 'admin';
+  if (typeof window === 'undefined') return 'home';
   const rawHash = window.location.hash.toLowerCase().replace('#', '');
   const hash = rawHash.split('?')[0];
   const params = new URLSearchParams(window.location.search);
@@ -19,13 +20,14 @@ const parseViewFromUrl = (): ActiveView => {
   const path = window.location.pathname.toLowerCase().replace('/', '');
 
   const target = hash || viewParam || path;
+  if (target === 'admin' || target === 'auctioneer' || target === 'console') return 'admin';
   if (target === 'scorer' || target === 'cricket-scorer') return 'cricket-scorer';
   if (target === 'match' || target === 'cricket-match' || target === 'live-match') return 'cricket-match';
   if (target === 'tournament' || target === 'tournaments' || target === 'cricket-tournament') return 'cricket-tournament';
   if (target === 'register' || target === 'registration') return 'register';
   if (target === 'franchise' || target === 'bid' || target === 'team') return 'franchise';
   if (target === 'public' || target === 'stadium' || target === 'live') return 'public';
-  return 'admin';
+  return 'home';
 };
 
 export const AppContent: React.FC = () => {
@@ -70,6 +72,9 @@ export const AppContent: React.FC = () => {
 
       {/* Main View Area */}
       <main className={`flex-1 ${isEffectiveAdmin ? 'pb-16' : 'pb-8'}`}>
+        {/* Public Tournament Portal Home (Default / Root URL) */}
+        {currentView === 'home' && <PublicHome onSelectView={handleSelectView} />}
+
         {/* Auction Suite */}
         {currentView === 'admin' && <AdminConsole />}
         {currentView === 'franchise' && <FranchiseDesk />}
