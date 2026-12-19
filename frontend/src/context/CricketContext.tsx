@@ -102,7 +102,7 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const loadTournaments = useCallback(async () => {
     try {
-      const res = await fetch('/api/cricket/tournaments');
+      const res = await fetch('/api/cricket/tournaments', { cache: 'no-store' });
       if (res.ok) {
         const data: Tournament[] = await res.json();
         setTournaments(data);
@@ -112,8 +112,8 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
             const refreshed = data.find((t) => t.id === prev.id);
             return refreshed || data[0];
           });
-          if (data[0].fixtures.length > 0 && !currentMatch) {
-            setCurrentMatch(data[0].fixtures[0]);
+          if (data[0].fixtures.length > 0) {
+            setCurrentMatch((prev) => prev || data[0].fixtures[0]);
           }
         } else {
           setCurrentTournament(null);
@@ -122,7 +122,7 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch (e) {
       console.error('Failed to load tournaments:', e);
     }
-  }, [currentTournament, currentMatch]);
+  }, []);
 
   useEffect(() => {
     loadTournaments();
@@ -363,6 +363,14 @@ export const CricketProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
+          if (data.tournament) {
+            setTournaments((prev) =>
+              prev.map((t) => (t.id === data.tournament.id ? data.tournament : t))
+            );
+            setCurrentTournament((prev) =>
+              prev && prev.id === data.tournament.id ? data.tournament : prev
+            );
+          }
           await loadTournaments();
           return data;
         }
