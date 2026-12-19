@@ -209,12 +209,22 @@ export class DatabaseManager {
     this.pgStore.syncPlayers(allPlayers);
   }
 
+  private persistSinglePlayer(player: Player): void {
+    const allPlayers = this.getAllPlayers();
+    try {
+      fs.writeFileSync(this.playersFilePath, JSON.stringify(allPlayers, null, 2), 'utf8');
+    } catch (err) {
+      console.error('Failed to write players database to disk:', err);
+    }
+    this.pgStore.upsertPlayer(player);
+  }
+
   public updatePlayer(id: string, partial: Partial<Player>): Player {
     const p = this.players.get(id);
     if (!p) throw new Error(`Player ${id} not found`);
     const updated = { ...p, ...partial };
     this.players.set(id, updated);
-    this.persistPlayersToDisk();
+    this.persistSinglePlayer(updated);
     return { ...updated };
   }
 
@@ -281,7 +291,7 @@ export class DatabaseManager {
     };
 
     this.players.set(id, newPlayer);
-    this.persistPlayersToDisk();
+    this.persistSinglePlayer(newPlayer);
     return { ...newPlayer };
   }
 
@@ -351,7 +361,7 @@ export class DatabaseManager {
     const nextCandidate = waiting[0];
     const promoted: Player = { ...nextCandidate, registrationStatus: 'CONFIRMED' };
     this.players.set(promoted.id, promoted);
-    this.persistPlayersToDisk();
+    this.persistSinglePlayer(promoted);
     return { ...promoted };
   }
 
@@ -360,7 +370,7 @@ export class DatabaseManager {
     if (!p) throw new Error(`Player ${id} not found`);
     const updated: Player = { ...p, registrationStatus: 'CONFIRMED' };
     this.players.set(id, updated);
-    this.persistPlayersToDisk();
+    this.persistSinglePlayer(updated);
     return { ...updated };
   }
 

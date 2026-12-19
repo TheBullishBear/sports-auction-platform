@@ -128,6 +128,10 @@ export const AdminConsole: React.FC = () => {
   const [newPlayerVillageName, setNewPlayerVillageName] = useState<string>('');
   const [newPlayerContactNumber, setNewPlayerContactNumber] = useState<string>('');
   const [newPlayerPlacement, setNewPlayerPlacement] = useState<'CONFIRMED' | 'AUTO'>('CONFIRMED');
+  const [isCreatingPlayer, setIsCreatingPlayer] = useState<boolean>(false);
+  const [createPlayerError, setCreatePlayerError] = useState<string | null>(null);
+  const [isSavingPlayer, setIsSavingPlayer] = useState<boolean>(false);
+  const [editPlayerError, setEditPlayerError] = useState<string | null>(null);
 
   // Player Catalogue Search & Filters
   const [playerSearchQuery, setPlayerSearchQuery] = useState<string>('');
@@ -475,20 +479,34 @@ export const AdminConsole: React.FC = () => {
 
   const handleSavePlayer = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!editingPlayer || !playerName.trim()) return;
-    const selectedTourn = tournaments.find((t) => t.id === playerTournamentId);
-    const res = await updatePlayer(editingPlayer.id, {
-      name: playerName.trim(),
-      role: playerRole,
-      country: playerCountry.trim(),
-      villageName: playerVillageName.trim(),
-      tournamentId: playerTournamentId,
-      tournamentName: selectedTourn?.name || '',
-      avatarUrl: playerAvatarUrl.trim() || undefined,
-      basePrice: Number(playerBasePrice),
-    });
-    showFeedback(res.message);
-    setEditingPlayer(null);
+    if (!editingPlayer) return;
+    if (!playerName.trim()) {
+      setEditPlayerError('Player name is required.');
+      return;
+    }
+    setEditPlayerError(null);
+    setIsSavingPlayer(true);
+    try {
+      const selectedTourn = tournaments.find((t) => t.id === playerTournamentId);
+      const res = await updatePlayer(editingPlayer.id, {
+        name: playerName.trim(),
+        role: playerRole,
+        country: playerCountry.trim(),
+        villageName: playerVillageName.trim(),
+        tournamentId: playerTournamentId,
+        tournamentName: selectedTourn?.name ? formatTournamentName(selectedTourn.name) : '',
+        avatarUrl: playerAvatarUrl.trim() || undefined,
+        basePrice: Number(playerBasePrice),
+      });
+      if (res.success) {
+        showFeedback(res.message);
+        setEditingPlayer(null);
+      } else {
+        setEditPlayerError(res.message || 'Failed to save player details. Please try again.');
+      }
+    } finally {
+      setIsSavingPlayer(false);
+    }
   };
 
   const handleDeletePlayer = async (id: string, name: string) => {
@@ -596,6 +614,7 @@ export const AdminConsole: React.FC = () => {
     setNewPlayerVillageName('');
     setNewPlayerContactNumber('');
     setNewPlayerPlacement('CONFIRMED');
+    setCreatePlayerError(null);
   };
 
   const handleApplyCommonBasePrice = async (amount: number, applyToAll: boolean = true) => {
@@ -625,32 +644,38 @@ export const AdminConsole: React.FC = () => {
   const handleCreatePlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlayerName.trim()) {
-      showFeedback('Please enter a player name');
+      setCreatePlayerError('Please enter a player name.');
       return;
     }
 
-    const selectedTourn = tournaments.find((t) => t.id === newPlayerTournamentId);
-    const payload = {
-      name: newPlayerName.trim().toUpperCase(),
-      role: newPlayerRole,
-      basePrice: Number(newPlayerBasePrice),
-      avatarUrl: newPlayerAvatarUrl.trim() || undefined,
-      tournamentId: selectedTourn?.id || undefined,
-      tournamentName: selectedTourn?.name ? formatTournamentName(selectedTourn.name) : undefined,
-      villageName: newPlayerVillageName.trim() || undefined,
-      city: newPlayerVillageName.trim() || undefined,
-      contactNumber: newPlayerContactNumber.trim() || undefined,
-      source: 'admin' as const,
-      registrationStatus: newPlayerPlacement === 'CONFIRMED' ? ('CONFIRMED' as const) : undefined,
-    };
+    setCreatePlayerError(null);
+    setIsCreatingPlayer(true);
+    try {
+      const selectedTourn = tournaments.find((t) => t.id === newPlayerTournamentId);
+      const payload = {
+        name: newPlayerName.trim().toUpperCase(),
+        role: newPlayerRole,
+        basePrice: Number(newPlayerBasePrice),
+        avatarUrl: newPlayerAvatarUrl.trim() || undefined,
+        tournamentId: selectedTourn?.id || undefined,
+        tournamentName: selectedTourn?.name ? formatTournamentName(selectedTourn.name) : undefined,
+        villageName: newPlayerVillageName.trim() || undefined,
+        city: newPlayerVillageName.trim() || undefined,
+        contactNumber: newPlayerContactNumber.trim() || undefined,
+        source: 'admin' as const,
+        registrationStatus: newPlayerPlacement === 'CONFIRMED' ? ('CONFIRMED' as const) : undefined,
+      };
 
-    const res = await addNewPlayer(payload);
-    if (res.success) {
-      showFeedback(res.message);
-      setIsAddingPlayer(false);
-      resetNewPlayerForm();
-    } else {
-      showFeedback(res.message || 'Failed to add player');
+      const res = await addNewPlayer(payload);
+      if (res.success) {
+        showFeedback(res.message);
+        setIsAddingPlayer(false);
+        resetNewPlayerForm();
+      } else {
+        setCreatePlayerError(res.message || 'Failed to add player. Please try again.');
+      }
+    } finally {
+      setIsCreatingPlayer(false);
     }
   };
 
@@ -2363,7 +2388,12 @@ export const AdminConsole: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSavePlayer} className="space-y-4 py-4 overflow-y-auto flex-1 pr-1">
+            <form onSubmit={handleSavePlayer} noValidate className="space-y-4 py-4 overflow-y-auto flex-1 pr-1">
+              {editPlayerError && (
+                <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500 text-rose-200 text-xs font-semibold">
+                  {editPlayerError}
+                </div>
+              )}
               {/* Player Photo / Avatar (URL or File Upload) */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
@@ -2474,8 +2504,8 @@ export const AdminConsole: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  step="1000000"
-                  min="2000000"
+                  step="any"
+                  min="0"
                   value={playerBasePrice}
                   onChange={(e) => setPlayerBasePrice(Number(e.target.value))}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm focus:outline-none focus:border-amber-400"
@@ -2508,10 +2538,11 @@ export const AdminConsole: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-display font-black uppercase tracking-wider transition-all shadow-md shadow-amber-500/20"
+                    disabled={isSavingPlayer}
+                    className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-display font-black uppercase tracking-wider transition-all shadow-md shadow-amber-500/20 disabled:opacity-50"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Save Player</span>
+                    <span>{isSavingPlayer ? 'Saving...' : 'Save Player'}</span>
                   </button>
                 </div>
               </div>
@@ -2554,7 +2585,12 @@ export const AdminConsole: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleCreatePlayer} className="space-y-4 py-4 overflow-y-auto flex-1 pr-1">
+            <form onSubmit={handleCreatePlayer} noValidate className="space-y-4 py-4 overflow-y-auto flex-1 pr-1">
+              {createPlayerError && (
+                <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500 text-rose-200 text-xs font-semibold">
+                  {createPlayerError}
+                </div>
+              )}
               {/* Name */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
@@ -2668,8 +2704,8 @@ export const AdminConsole: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  step="500000"
-                  min="500000"
+                  step="any"
+                  min="0"
                   value={newPlayerBasePrice}
                   onChange={(e) => setNewPlayerBasePrice(Number(e.target.value))}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm focus:outline-none focus:border-amber-400"
@@ -2756,10 +2792,11 @@ export const AdminConsole: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-display font-black uppercase tracking-wider transition-all shadow-lg shadow-amber-500/25"
+                  disabled={isCreatingPlayer}
+                  className="flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-display font-black uppercase tracking-wider transition-all shadow-lg shadow-amber-500/25 disabled:opacity-50"
                 >
                   <UserPlus className="w-4 h-4 fill-slate-950" />
-                  <span>Register & Add to Auction</span>
+                  <span>{isCreatingPlayer ? 'Saving...' : 'Register & Add to Auction'}</span>
                 </button>
               </div>
             </form>

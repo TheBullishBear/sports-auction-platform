@@ -188,13 +188,23 @@ class DatabaseManager {
         }
         this.pgStore.syncPlayers(allPlayers);
     }
+    persistSinglePlayer(player) {
+        const allPlayers = this.getAllPlayers();
+        try {
+            fs_1.default.writeFileSync(this.playersFilePath, JSON.stringify(allPlayers, null, 2), 'utf8');
+        }
+        catch (err) {
+            console.error('Failed to write players database to disk:', err);
+        }
+        this.pgStore.upsertPlayer(player);
+    }
     updatePlayer(id, partial) {
         const p = this.players.get(id);
         if (!p)
             throw new Error(`Player ${id} not found`);
         const updated = { ...p, ...partial };
         this.players.set(id, updated);
-        this.persistPlayersToDisk();
+        this.persistSinglePlayer(updated);
         return { ...updated };
     }
     addPlayer(data) {
@@ -240,7 +250,7 @@ class DatabaseManager {
             },
         };
         this.players.set(id, newPlayer);
-        this.persistPlayersToDisk();
+        this.persistSinglePlayer(newPlayer);
         return { ...newPlayer };
     }
     deletePlayer(id) {
@@ -299,7 +309,7 @@ class DatabaseManager {
         const nextCandidate = waiting[0];
         const promoted = { ...nextCandidate, registrationStatus: 'CONFIRMED' };
         this.players.set(promoted.id, promoted);
-        this.persistPlayersToDisk();
+        this.persistSinglePlayer(promoted);
         return { ...promoted };
     }
     promotePlayer(id) {
@@ -308,7 +318,7 @@ class DatabaseManager {
             throw new Error(`Player ${id} not found`);
         const updated = { ...p, registrationStatus: 'CONFIRMED' };
         this.players.set(id, updated);
-        this.persistPlayersToDisk();
+        this.persistSinglePlayer(updated);
         return { ...updated };
     }
     clearAllPlayers() {

@@ -273,6 +273,17 @@ class PgStore {
         const snapshot = players.map((p) => ({ ...p }));
         this.enqueueWrite('syncPlayers', () => this.syncPlayersNow(snapshot));
     }
+    upsertPlayer(player) {
+        const copy = { ...player };
+        this.enqueueWrite(`upsertPlayer:${copy.id}`, async () => {
+            if (!this.pool)
+                return;
+            await this.pool.query(`INSERT INTO auction_players (id, order_index, data, updated_at)
+         VALUES ($1, $2, $3::jsonb, NOW())
+         ON CONFLICT (id) DO UPDATE SET order_index = EXCLUDED.order_index, data = EXCLUDED.data, updated_at = NOW()`, [copy.id, copy.orderIndex, JSON.stringify(copy)]);
+            await this.setMeta('players_initialized', 'true');
+        });
+    }
     appendLedger(entry) {
         const copy = { ...entry };
         this.enqueueWrite('appendLedger', async () => {
