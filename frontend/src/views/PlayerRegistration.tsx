@@ -196,6 +196,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
   // UI feedback states
   type ValidationField = 'name' | 'age' | 'contactNumber' | 'alternateNumber' | 'villageName' | null;
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ValidationField>(null);
   const [showErrorPopup, setShowErrorPopup] = useState(false);
@@ -266,6 +267,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || isSubmitting) return;
     setErrorMsg(null);
     setErrorField(null);
     setShowErrorPopup(false);
@@ -294,6 +296,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const payload = {
@@ -329,6 +332,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
     } catch (err: any) {
       triggerError(null, err.message || 'An unexpected error occurred during registration.');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

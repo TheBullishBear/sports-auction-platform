@@ -388,10 +388,42 @@ class AuctionStateMachine {
             player: this.toLightweightPlayer(updated),
         };
     }
+    findDuplicateRegistration(tournamentId, name, contactNumber) {
+        const cleanPhone = String(contactNumber || '').replace(/\D/g, '').slice(-10);
+        if (cleanPhone.length !== 10)
+            return undefined;
+        const norm = (val) => val.trim().toUpperCase().replace(/[^A-Z0-9\s]/g, '').replace(/\s+/g, ' ');
+        const incomingName = norm(name);
+        const incomingFirst = incomingName.split(' ')[0] || '';
+        const targetTour = (tournamentId || '').trim();
+        for (const existing of this.db.getAllPlayers()) {
+            const existingTour = (existing.tournamentId || '').trim();
+            if (existingTour !== targetTour)
+                continue;
+            const existingPhone = String(existing.contactNumber || '').replace(/\D/g, '').slice(-10);
+            if (existingPhone !== cleanPhone)
+                continue;
+            const existingName = norm(existing.name || '');
+            const existingFirst = existingName.split(' ')[0] || '';
+            if (existingName === incomingName ||
+                (incomingFirst.length >= 3 && existingFirst === incomingFirst)) {
+                return existing;
+            }
+        }
+        return undefined;
+    }
     // Action 9: Auctioneer registers a new player into the auction
     addNewPlayer(data) {
         if (!data.name || !data.name.trim()) {
             return { success: false, message: 'Player name is required.' };
+        }
+        const duplicate = this.findDuplicateRegistration(data.tournamentId, data.name, data.contactNumber);
+        if (duplicate) {
+            const statusText = duplicate.registrationStatus === 'WAITING' ? 'Waiting List' : `Confirmed Lot #${duplicate.orderIndex}`;
+            return {
+                success: false,
+                message: `${duplicate.name} (${duplicate.contactNumber}) is already registered in ${duplicate.tournamentName || 'this tournament'} (${statusText}). Duplicate entry is not allowed.`,
+            };
         }
         const session = this.db.getSession();
         if (data.source !== 'admin' && session.isRegistrationOpen === false) {
