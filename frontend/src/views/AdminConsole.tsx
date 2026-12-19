@@ -687,7 +687,8 @@ export const AdminConsole: React.FC = () => {
       const matchCountry = p.country.toLowerCase().includes(q);
       const matchVillage = (p.villageName || p.city || '').toLowerCase().includes(q);
       const matchRole = p.role.toLowerCase().includes(q);
-      if (!matchName && !matchCountry && !matchVillage && !matchRole) return false;
+      const matchPhone = (p.contactNumber || '').toLowerCase().includes(q) || (p.alternateNumber || '').toLowerCase().includes(q);
+      if (!matchName && !matchCountry && !matchVillage && !matchRole && !matchPhone) return false;
     }
     if (playerRoleFilter !== 'ALL' && p.role !== playerRoleFilter) {
       return false;
@@ -1394,26 +1395,6 @@ export const AdminConsole: React.FC = () => {
 
         {/* Filter Controls Row */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          {/* Search Box */}
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-            <input
-              type="text"
-              value={playerSearchQuery}
-              onChange={(e) => setPlayerSearchQuery(e.target.value)}
-              placeholder="Search players by name, role, country..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-xs font-medium focus:outline-none focus:border-amber-400"
-            />
-            {playerSearchQuery && (
-              <button
-                onClick={() => setPlayerSearchQuery('')}
-                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
           {/* Filter Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
             {/* Role Filters */}
@@ -1529,26 +1510,48 @@ export const AdminConsole: React.FC = () => {
           </div>
         )}
 
-        {/* Filtered Count Indicator */}
-        <div className="text-[11px] text-slate-400 flex items-center justify-between">
-          <span>
-            Showing <strong className="text-white">{filteredPlayers.length}</strong> of{' '}
-            {playersQueue.length} players
-          </span>
-          {(playerSearchQuery || playerRoleFilter !== 'ALL' || playerStatusFilter !== 'ALL' || playerTournamentFilter !== 'ALL' || playerRegStatusFilter !== 'ALL') && (
-            <button
-              onClick={() => {
-                setPlayerSearchQuery('');
-                setPlayerRoleFilter('ALL');
-                setPlayerStatusFilter('ALL');
-                setPlayerTournamentFilter('ALL');
-                setPlayerRegStatusFilter('ALL');
-              }}
-              className="text-amber-400 hover:underline font-semibold"
-            >
-              Reset Filters
-            </button>
-          )}
+        {/* Filtered Count Indicator & Search Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-slate-400">
+          <div className="flex items-center gap-3">
+            <span>
+              Showing <strong className="text-white">{filteredPlayers.length}</strong> of{' '}
+              {playersQueue.length} players
+            </span>
+            {(playerSearchQuery || playerRoleFilter !== 'ALL' || playerStatusFilter !== 'ALL' || playerTournamentFilter !== 'ALL' || playerRegStatusFilter !== 'ALL') && (
+              <button
+                onClick={() => {
+                  setPlayerSearchQuery('');
+                  setPlayerRoleFilter('ALL');
+                  setPlayerStatusFilter('ALL');
+                  setPlayerTournamentFilter('ALL');
+                  setPlayerRegStatusFilter('ALL');
+                }}
+                className="text-amber-400 hover:underline font-semibold"
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+
+          {/* Search Box */}
+          <div className="relative w-full sm:w-96 md:w-[440px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
+            <input
+              type="text"
+              value={playerSearchQuery}
+              onChange={(e) => setPlayerSearchQuery(e.target.value)}
+              placeholder="Search players by name, phone, village, role..."
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-400 text-xs font-medium focus:outline-none focus:border-amber-400 transition-colors"
+            />
+            {playerSearchQuery && (
+              <button
+                onClick={() => setPlayerSearchQuery('')}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Empty State */}
@@ -1577,7 +1580,6 @@ export const AdminConsole: React.FC = () => {
                   <th className="py-3 px-3.5">Player</th>
                   <th className="py-3 px-3.5">Category</th>
                   <th className="py-3 px-3.5">Village / Origin</th>
-                  <th className="py-3 px-3.5">Base Reserve</th>
                   <th className="py-3 px-3.5">Status / Price</th>
                   <th className="py-3 px-3.5 text-right">Actions</th>
                 </tr>
@@ -1644,9 +1646,6 @@ export const AdminConsole: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-3.5 font-semibold text-slate-300">{p.role}</td>
                       <td className="py-2.5 px-3.5 text-slate-300">{p.villageName || p.city || p.country}</td>
-                      <td className="py-2.5 px-3.5 font-mono font-semibold text-amber-300">
-                        {formatCurrency(p.basePrice)}
-                      </td>
                       <td className="py-2.5 px-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {regStatus === 'WAITING' ? (
