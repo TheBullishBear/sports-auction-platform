@@ -38,9 +38,20 @@ export class AuctionStateMachine {
     this.onHammerTick = onHammerTick;
   }
 
+  public toLightweightPlayer(p: Player): Player {
+    if (p.avatarUrl && p.avatarUrl.startsWith('data:')) {
+      return {
+        ...p,
+        avatarUrl: `/api/players/${encodeURIComponent(p.id)}/avatar?v=${p.avatarUrl.length}`,
+      };
+    }
+    return p;
+  }
+
   public getSnapshot(): LiveStateSnapshot {
     const session = this.db.getSession();
-    const currentPlayer = session.currentPlayerId ? this.db.getPlayer(session.currentPlayerId) || null : null;
+    const rawCurrentPlayer = session.currentPlayerId ? this.db.getPlayer(session.currentPlayerId) || null : null;
+    const currentPlayer = rawCurrentPlayer ? this.toLightweightPlayer(rawCurrentPlayer) : null;
     const currentHighBid = session.lastHighBid;
     const nextMinimumBid = currentPlayer ? BidRulesEngine.calculateNextMinimumBid(currentPlayer) : 0;
     const nextIncrement = currentPlayer
@@ -56,8 +67,11 @@ export class AuctionStateMachine {
       nextIncrement,
       bidHistory,
       teams: this.db.getAllTeams(),
-      playersQueue: this.db.getAllPlayers(),
-      recentSales: [...this.recentSales],
+      playersQueue: this.db.getAllPlayers().map((p) => this.toLightweightPlayer(p)),
+      recentSales: this.recentSales.map((s) => ({
+        ...s,
+        player: this.toLightweightPlayer(s.player),
+      })),
     };
   }
 
@@ -462,14 +476,18 @@ export class AuctionStateMachine {
     if (updates.tournamentName !== undefined) {
       partial.tournamentName = updates.tournamentName.trim() || undefined;
     }
-    if (updates.avatarUrl && updates.avatarUrl.trim()) {
+    if (updates.avatarUrl && updates.avatarUrl.trim() && !updates.avatarUrl.trim().startsWith('/api/players/')) {
       partial.avatarUrl = updates.avatarUrl.trim();
     }
     if (updates.basePrice !== undefined && updates.basePrice > 0) partial.basePrice = updates.basePrice;
 
     const updated = this.db.updatePlayer(playerId, partial);
     this.notifyStateChange();
-    return { success: true, message: `Player ${updated.name} updated successfully.`, player: updated };
+    return {
+      success: true,
+      message: `Player ${updated.name} updated successfully.`,
+      player: this.toLightweightPlayer(updated),
+    };
   }
 
   // Action 9: Auctioneer registers a new player into the auction
@@ -552,7 +570,7 @@ export class AuctionStateMachine {
         resolvedRegistrationStatus === 'WAITING'
           ? `${player.name} added to Waiting List (#${waitlistPosition}) for ${tournament?.name || 'the tournament'}.`
           : `${player.name} added to Confirmed List as Lot #${player.orderIndex}!`,
-      player,
+      player: this.toLightweightPlayer(player),
       waitlistPosition,
     };
   }

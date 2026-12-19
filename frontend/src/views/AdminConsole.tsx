@@ -2410,7 +2410,11 @@ export const AdminConsole: React.FC = () => {
                   <input
                     type="text"
                     placeholder="Paste image URL (https://...)"
-                    value={playerAvatarUrl.startsWith('data:') ? 'Local photo uploaded' : playerAvatarUrl}
+                    value={
+                      playerAvatarUrl.startsWith('data:') || playerAvatarUrl.startsWith('/api/players/')
+                        ? 'Stored photo (upload or paste URL to replace)'
+                        : playerAvatarUrl
+                    }
                     onChange={(e) => setPlayerAvatarUrl(e.target.value)}
                     className="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-amber-400 truncate"
                   />

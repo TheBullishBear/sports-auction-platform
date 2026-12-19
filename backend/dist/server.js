@@ -85,8 +85,25 @@ app.get('/api/teams', (_req, res) => {
 });
 app.get('/api/players', (req, res) => {
     const tournamentId = typeof req.query.tournamentId === 'string' ? req.query.tournamentId.trim() : '';
+    const includeFull = req.query.full === 'true';
     const all = db.getAllPlayers();
-    res.json(tournamentId ? all.filter((p) => p.tournamentId === tournamentId) : all);
+    const filtered = tournamentId ? all.filter((p) => p.tournamentId === tournamentId) : all;
+    res.json(includeFull ? filtered : filtered.map((p) => stateMachine.toLightweightPlayer(p)));
+});
+app.get('/api/players/:id/avatar', (req, res) => {
+    const player = db.getPlayer(req.params.id);
+    if (!player || !player.avatarUrl) {
+        return res.status(404).send('Avatar not found');
+    }
+    if (player.avatarUrl.startsWith('data:')) {
+        const match = /^data:([^;]+);base64,(.+)$/.exec(player.avatarUrl);
+        if (match) {
+            res.setHeader('Content-Type', match[1]);
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            return res.send(Buffer.from(match[2], 'base64'));
+        }
+    }
+    return res.redirect(player.avatarUrl);
 });
 app.get('/api/ledger', (_req, res) => {
     res.json(db.getLedger());
