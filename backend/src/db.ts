@@ -307,21 +307,6 @@ export class DatabaseManager {
     const p = this.players.get(id);
     if (!p) throw new Error(`Player ${id} not found`);
 
-    // If player was sold to a team, also remove from that team's roster and refund the spent purse
-    if (p.status === 'SOLD' && p.winningTeamId && p.soldPrice) {
-      const team = this.teams.get(p.winningTeamId);
-      if (team) {
-        this.teams.set(p.winningTeamId, {
-          ...team,
-          remainingPurse: team.remainingPurse + p.soldPrice,
-          currentSlots: Math.max(0, team.currentSlots - 1),
-          currentOverseas: p.isOverseas ? Math.max(0, team.currentOverseas - 1) : team.currentOverseas,
-          playersAcquired: team.playersAcquired.filter((rId) => rId !== id),
-        });
-        this.persistTeamsToDisk();
-      }
-    }
-
     // If currently on block, clear session's current player
     if (this.session.currentPlayerId === id) {
       this.session.currentPlayerId = null;
@@ -332,6 +317,11 @@ export class DatabaseManager {
     }
 
     this.players.delete(id);
+
+    // Reconcile every team's purse, slots, and acquired roster from remaining SOLD players
+    if (this.reconcileTeamsFromPlayers()) {
+      this.persistTeamsToDisk();
+    }
 
     // Re-index remaining players orderIndex without wiping the PostgreSQL table
     const sorted = Array.from(this.players.values()).sort((a, b) => a.orderIndex - b.orderIndex);
@@ -430,6 +420,53 @@ export class DatabaseManager {
 
   public getAllTeams(): Team[] {
     return Array.from(this.teams.values());
+  }
+
+  /**
+   * Recomputes every team's currentSlots, currentOverseas, playersAcquired, and
+   * remainingPurse strictly from currently SOLD players in `this.players`.
+   * Returns true if any team record changed.
+   */
+  public reconcileTeamsFromPlayers(): boolean {
+    const soldByTeam = new Map<string, Player[]>();
+    for (const player of this.players.values()) {
+      if (player.status === 'SOLD' && player.winningTeamId) {
+        const list = soldByTeam.get(player.winningTeamId) || [];
+        list.push(player);
+        soldByTeam.set(player.winningTeamId, list);
+      }
+    }
+
+    let changed = false;
+    for (const [teamId, team] of this.teams.entries()) {
+      const acquired = (soldByTeam.get(teamId) || []).sort((a, b) => a.orderIndex - b.orderIndex);
+      const expectedAcquiredIds = acquired.map((p) => p.id);
+      const expectedSlots = acquired.length;
+      const expectedOverseas = acquired.filter((p) => p.isOverseas).length;
+      const totalSpent = acquired.reduce((sum, p) => sum + (p.soldPrice || 0), 0);
+      const expectedRemaining = Math.max(0, team.totalPurse - totalSpent);
+
+      const idsMatch =
+        team.playersAcquired.length === expectedAcquiredIds.length &&
+        expectedAcquiredIds.every((id, idx) => team.playersAcquired[idx] === id);
+
+      if (
+        team.currentSlots !== expectedSlots ||
+        team.currentOverseas !== expectedOverseas ||
+        team.remainingPurse !== expectedRemaining ||
+        !idsMatch
+      ) {
+        this.teams.set(teamId, {
+          ...team,
+          currentSlots: expectedSlots,
+          currentOverseas: expectedOverseas,
+          remainingPurse: expectedRemaining,
+          playersAcquired: expectedAcquiredIds,
+        });
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   public persistTeamsToDisk(): void {
@@ -624,6 +661,15 @@ export class DatabaseManager {
       this.ledger = data.ledger;
     }
 
+    if (this.reconcileTeamsFromPlayers()) {
+      await this.pgStore.syncTeamsNow(this.getAllTeams());
+      try {
+        fs.writeFileSync(this.teamsFilePath, JSON.stringify(this.getAllTeams(), null, 2), 'utf8');
+      } catch (err) {
+        console.error('Failed to mirror reconciled teams to disk:', err);
+      }
+    }
+
     console.log(
       `🐘 Hydrated Auction DB from PostgreSQL: ${this.teams.size} teams, ${this.players.size} players, ${this.ledger.length} ledger bids.`
     );
@@ -690,6 +736,14 @@ export class DatabaseManager {
         this.players.set(player.id, player);
       }
       this.persistPlayersToDisk();
+    }
+
+    if (this.reconcileTeamsFromPlayers()) {
+      try {
+        fs.writeFileSync(this.teamsFilePath, JSON.stringify(this.getAllTeams(), null, 2), 'utf8');
+      } catch (err) {
+        console.error('Failed to write reconciled teams to disk:', err);
+      }
     }
   }
 

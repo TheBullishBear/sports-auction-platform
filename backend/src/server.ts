@@ -130,18 +130,21 @@ app.post('/api/reset', (_req: Request, res: Response) => {
   res.json({ success: true, message: 'Auction reset to initial state' });
 });
 
-app.post('/api/teams', (req: Request, res: Response) => {
+app.post('/api/teams', async (req: Request, res: Response) => {
   const result = stateMachine.addNewTeam(req.body);
+  await pgStore.flushWrites();
   res.json(result);
 });
 
-app.put('/api/teams/:id', (req: Request, res: Response) => {
+app.put('/api/teams/:id', async (req: Request, res: Response) => {
   const result = stateMachine.updateTeamDetails(req.params.id, req.body);
+  await pgStore.flushWrites();
   res.json(result);
 });
 
-app.delete('/api/teams/:id', (req: Request, res: Response) => {
+app.delete('/api/teams/:id', async (req: Request, res: Response) => {
   const result = stateMachine.deleteTeam(req.params.id);
+  await pgStore.flushWrites();
   res.json(result);
 });
 
