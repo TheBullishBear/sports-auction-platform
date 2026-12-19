@@ -40,6 +40,9 @@ import {
   Power,
   Download,
   ArrowUpCircle,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
@@ -139,6 +142,8 @@ export const AdminConsole: React.FC = () => {
   const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'UPCOMING' | 'SOLD' | 'UNSOLD'>('ALL');
   const [playerRegStatusFilter, setPlayerRegStatusFilter] = useState<'ALL' | 'CONFIRMED' | 'WAITING'>('ALL');
   const [playerTournamentFilter, setPlayerTournamentFilter] = useState<string>('ALL');
+  const [playerSortKey, setPlayerSortKey] = useState<'lot' | 'name' | 'role' | 'village' | 'status'>('lot');
+  const [playerSortDir, setPlayerSortDir] = useState<'asc' | 'desc'>('asc');
   const [playerViewMode, setPlayerViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
   const [isTogglingRegistration, setIsTogglingRegistration] = useState<boolean>(false);
@@ -706,6 +711,52 @@ export const AdminConsole: React.FC = () => {
       if (regStatus !== playerRegStatusFilter) return false;
     }
     return true;
+  });
+
+  const handleSortPlayers = (key: 'lot' | 'name' | 'role' | 'village' | 'status') => {
+    if (playerSortKey === key) {
+      setPlayerSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setPlayerSortKey(key);
+      setPlayerSortDir('asc');
+    }
+  };
+
+  const renderSortIcon = (key: 'lot' | 'name' | 'role' | 'village' | 'status') => {
+    if (playerSortKey !== key) {
+      return <ArrowUpDown className="w-3 h-3 text-slate-500 group-hover:text-slate-300 shrink-0" />;
+    }
+    return playerSortDir === 'asc' ? (
+      <ArrowUp className="w-3 h-3 text-amber-400 shrink-0" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-amber-400 shrink-0" />
+    );
+  };
+
+  const sortedPlayers = [...filteredPlayers].sort((a, b) => {
+    const dir = playerSortDir === 'asc' ? 1 : -1;
+    let cmp = 0;
+    if (playerSortKey === 'lot') {
+      cmp = a.orderIndex - b.orderIndex;
+    } else if (playerSortKey === 'name') {
+      cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+    } else if (playerSortKey === 'role') {
+      cmp = (a.role || '').localeCompare(b.role || '', undefined, { sensitivity: 'base' });
+    } else if (playerSortKey === 'village') {
+      const va = (a.villageName || a.city || a.country || '').trim();
+      const vb = (b.villageName || b.city || b.country || '').trim();
+      cmp = va.localeCompare(vb, undefined, { sensitivity: 'base' });
+    } else if (playerSortKey === 'status') {
+      const statusRank = (p: Player) => {
+        if ((p.registrationStatus || 'CONFIRMED') === 'WAITING') return `2-WAITING`;
+        if (p.status === 'SOLD') return `1-SOLD-${String(p.soldPrice || 0).padStart(12, '0')}`;
+        if (p.status === 'UNSOLD') return `3-UNSOLD`;
+        return `0-CONFIRMED`;
+      };
+      cmp = statusRank(a).localeCompare(statusRank(b));
+    }
+    if (cmp !== 0) return cmp * dir;
+    return (a.orderIndex - b.orderIndex) * dir;
   });
 
   // Compute waitlist position across all tournaments for badges
@@ -1293,7 +1344,7 @@ export const AdminConsole: React.FC = () => {
               type="button"
               onClick={() =>
                 downloadPlayersCsv(
-                  filteredPlayers,
+                  sortedPlayers,
                   teams,
                   selectedTournamentObj ? selectedTournamentObj.name : 'all-players'
                 )
@@ -1575,17 +1626,35 @@ export const AdminConsole: React.FC = () => {
           <div className="overflow-x-auto rounded-2xl border border-slate-800">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-800/60 text-slate-400 uppercase font-bold text-[10px] tracking-wider">
-                  <th className="py-3 px-3.5 text-center">Lot</th>
-                  <th className="py-3 px-3.5">Player</th>
-                  <th className="py-3 px-3.5">Category</th>
-                  <th className="py-3 px-3.5">Village / Origin</th>
-                  <th className="py-3 px-3.5">Status / Price</th>
+                <tr className="border-b border-slate-800 bg-slate-800/60 text-slate-400 uppercase font-bold text-[10px] tracking-wider select-none">
+                  {(
+                    [
+                      { key: 'lot', label: 'Lot', align: 'center' },
+                      { key: 'name', label: 'Player', align: 'left' },
+                      { key: 'role', label: 'Category', align: 'left' },
+                      { key: 'village', label: 'Village / Origin', align: 'left' },
+                      { key: 'status', label: 'Status / Price', align: 'left' },
+                    ] as const
+                  ).map((col) => (
+                    <th key={col.key} className={`py-3 px-3.5 ${col.align === 'center' ? 'text-center' : ''}`}>
+                      <button
+                        type="button"
+                        onClick={() => handleSortPlayers(col.key)}
+                        className={`group inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-white transition-colors ${
+                          col.align === 'center' ? 'justify-center' : ''
+                        } ${playerSortKey === col.key ? 'text-amber-300' : 'text-slate-400'}`}
+                        title={`Sort by ${col.label}`}
+                      >
+                        <span>{col.label}</span>
+                        {renderSortIcon(col.key)}
+                      </button>
+                    </th>
+                  ))}
                   <th className="py-3 px-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredPlayers.map((p) => {
+                {sortedPlayers.map((p) => {
                   const isCurrent = p.id === currentPlayer?.id;
                   const isSold = p.status === 'SOLD';
                   const isUnsold = p.status === 'UNSOLD';
@@ -1726,7 +1795,7 @@ export const AdminConsole: React.FC = () => {
         ) : (
           /* GRID VIEW */
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-            {filteredPlayers.map((p) => {
+            {sortedPlayers.map((p) => {
               const isCurrent = p.id === currentPlayer?.id;
               const isSold = p.status === 'SOLD';
               const isUnsold = p.status === 'UNSOLD';
