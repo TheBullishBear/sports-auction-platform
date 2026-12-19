@@ -124,44 +124,53 @@ app.delete('/api/teams/:id', (req, res) => {
     const result = stateMachine.deleteTeam(req.params.id);
     res.json(result);
 });
-app.put('/api/players/:id', (req, res) => {
+app.put('/api/players/:id', async (req, res) => {
     const result = stateMachine.updatePlayerDetails(req.params.id, req.body);
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.post('/api/players', (req, res) => {
+app.post('/api/players', async (req, res) => {
     const result = stateMachine.addNewPlayer(req.body);
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.delete('/api/players/:id', (req, res) => {
+app.delete('/api/players/:id', async (req, res) => {
     const result = stateMachine.deletePlayer(req.params.id);
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.post('/api/players/:id/promote', (req, res) => {
+app.post('/api/players/:id/promote', async (req, res) => {
     const result = stateMachine.promotePlayer(req.params.id);
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.delete('/api/players', (_req, res) => {
+app.delete('/api/players', async (_req, res) => {
     const result = stateMachine.clearAllPlayers();
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.post('/api/settings/min-base-price', (req, res) => {
+app.post('/api/settings/min-base-price', async (req, res) => {
     const { amount, applyToAll } = req.body;
     const result = stateMachine.setCommonMinBasePrice(Number(amount), applyToAll !== false);
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.post('/api/settings/max-purse', (req, res) => {
+app.post('/api/settings/max-purse', async (req, res) => {
     const { amount, applyToAll } = req.body;
     const result = stateMachine.setMaxPursePerTeam(Number(amount), applyToAll !== false);
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.post('/api/settings/total-players', (req, res) => {
+app.post('/api/settings/total-players', async (req, res) => {
     const { slots, applyToAll } = req.body;
     const result = stateMachine.setTotalPlayersPerTeam(Number(slots), applyToAll !== false);
+    await pgStore.flushWrites();
     res.json(result);
 });
-app.post('/api/settings/registration', (req, res) => {
+app.post('/api/settings/registration', async (req, res) => {
     const isOpen = req.body?.isOpen !== false;
     const result = stateMachine.setRegistrationOpen(isOpen);
+    await pgStore.flushWrites();
     res.json(result);
 });
 // ==================== CRICKET TOURNAMENT & SCORING REST APIS ====================
@@ -174,22 +183,25 @@ app.get('/api/cricket/tournaments/:id', (req, res) => {
         return res.status(404).json({ error: 'Tournament not found' });
     res.json(t);
 });
-app.post('/api/cricket/tournaments', (req, res) => {
+app.post('/api/cricket/tournaments', async (req, res) => {
     const t = cricketDb.createTournament(req.body);
+    await pgStore.flushWrites();
     io.emit('tournaments:update');
     res.json(t);
 });
-app.put('/api/cricket/tournaments/:id/limits', (req, res) => {
+app.put('/api/cricket/tournaments/:id/limits', async (req, res) => {
     const updated = cricketDb.updateTournamentLimits(req.params.id, req.body || {});
     if (!updated) {
         return res.status(404).json({ success: false, message: 'Tournament not found' });
     }
     const promoted = stateMachine.syncTournamentLimits(updated.id);
+    await pgStore.flushWrites();
     io.emit('tournaments:update');
     res.json({ success: true, tournament: updated, promotedCount: promoted.length });
 });
-app.delete('/api/cricket/tournaments/:id', (req, res) => {
+app.delete('/api/cricket/tournaments/:id', async (req, res) => {
     const deleted = cricketDb.deleteTournament(req.params.id);
+    await pgStore.flushWrites();
     if (deleted) {
         io.emit('tournaments:update');
     }
@@ -336,48 +348,57 @@ io.on('connection', (socket) => {
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:update_player', (data, callback) => {
+    socket.on('auctioneer:update_player', async (data, callback) => {
         const res = stateMachine.updatePlayerDetails(data.playerId, data);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:add_player', (data, callback) => {
+    socket.on('auctioneer:add_player', async (data, callback) => {
         const res = stateMachine.addNewPlayer(data);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:delete_player', (data, callback) => {
+    socket.on('auctioneer:delete_player', async (data, callback) => {
         const res = stateMachine.deletePlayer(data.playerId);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:promote_player', (data, callback) => {
+    socket.on('auctioneer:promote_player', async (data, callback) => {
         const res = stateMachine.promotePlayer(data.playerId);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:clear_players', (_data, callback) => {
+    socket.on('auctioneer:clear_players', async (_data, callback) => {
         const res = stateMachine.clearAllPlayers();
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:set_min_base_price', (data, callback) => {
+    socket.on('auctioneer:set_min_base_price', async (data, callback) => {
         const res = stateMachine.setCommonMinBasePrice(data.amount, data.applyToAll !== false);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:set_max_purse', (data, callback) => {
+    socket.on('auctioneer:set_max_purse', async (data, callback) => {
         const res = stateMachine.setMaxPursePerTeam(data.amount, data.applyToAll !== false);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:set_total_players', (data, callback) => {
+    socket.on('auctioneer:set_total_players', async (data, callback) => {
         const res = stateMachine.setTotalPlayersPerTeam(data.slots, data.applyToAll !== false);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
-    socket.on('auctioneer:set_registration_open', (data, callback) => {
+    socket.on('auctioneer:set_registration_open', async (data, callback) => {
         const res = stateMachine.setRegistrationOpen(data?.isOpen !== false);
+        await pgStore.flushWrites();
         if (callback)
             callback(res);
     });

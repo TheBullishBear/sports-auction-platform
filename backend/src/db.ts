@@ -126,16 +126,20 @@ export class DatabaseManager {
   public setCommonMinBasePrice(amount: number, applyToAll: boolean = true): { count: number; minBasePrice: number } {
     this.session.minBasePrice = amount;
     let count = 0;
+    const updatedPlayers: Player[] = [];
     if (applyToAll) {
       for (const [id, player] of this.players.entries()) {
         if (player.status === 'UPCOMING' || (player.status === 'ON_BLOCK' && player.currentBid === 0)) {
-          this.players.set(id, { ...player, basePrice: amount });
+          const updated = { ...player, basePrice: amount };
+          this.players.set(id, updated);
+          updatedPlayers.push(updated);
           count++;
         }
       }
     }
     if (count > 0) {
-      this.persistPlayersToDisk();
+      this.writePlayersJsonOnly();
+      this.pgStore.upsertPlayersBatch(updatedPlayers);
     }
     this.persistSession();
     return { count, minBasePrice: amount };
@@ -199,23 +203,23 @@ export class DatabaseManager {
     return Array.from(this.players.values()).sort((a, b) => a.orderIndex - b.orderIndex);
   }
 
-  public persistPlayersToDisk(): void {
+  private writePlayersJsonOnly(): Player[] {
     const allPlayers = this.getAllPlayers();
     try {
       fs.writeFileSync(this.playersFilePath, JSON.stringify(allPlayers, null, 2), 'utf8');
     } catch (err) {
       console.error('Failed to write players database to disk:', err);
     }
+    return allPlayers;
+  }
+
+  public persistPlayersToDisk(): void {
+    const allPlayers = this.writePlayersJsonOnly();
     this.pgStore.syncPlayers(allPlayers);
   }
 
   private persistSinglePlayer(player: Player): void {
-    const allPlayers = this.getAllPlayers();
-    try {
-      fs.writeFileSync(this.playersFilePath, JSON.stringify(allPlayers, null, 2), 'utf8');
-    } catch (err) {
-      console.error('Failed to write players database to disk:', err);
-    }
+    this.writePlayersJsonOnly();
     this.pgStore.upsertPlayer(player);
   }
 
@@ -247,7 +251,11 @@ export class DatabaseManager {
     avatarUrl?: string;
     stats?: any;
   }): Player {
-    const nextIndex = this.players.size + 1;
+    let maxOrder = 0;
+    for (const existing of this.players.values()) {
+      if (existing.orderIndex > maxOrder) maxOrder = existing.orderIndex;
+    }
+    const nextIndex = maxOrder + 1;
     const id = `player-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const resolvedVillage = data.villageName ? data.villageName.trim() : undefined;
     const resolvedCity = data.city ? data.city.trim() : resolvedVillage;
@@ -325,14 +333,20 @@ export class DatabaseManager {
 
     this.players.delete(id);
 
-    // Re-index remaining players orderIndex
+    // Re-index remaining players orderIndex without wiping the PostgreSQL table
     const sorted = Array.from(this.players.values()).sort((a, b) => a.orderIndex - b.orderIndex);
+    const changedOrderPlayers: Player[] = [];
     sorted.forEach((pl, idx) => {
-      pl.orderIndex = idx + 1;
-      this.players.set(pl.id, pl);
+      const targetIndex = idx + 1;
+      if (pl.orderIndex !== targetIndex) {
+        pl.orderIndex = targetIndex;
+        this.players.set(pl.id, pl);
+        changedOrderPlayers.push(pl);
+      }
     });
 
-    this.persistPlayersToDisk();
+    this.writePlayersJsonOnly();
+    this.pgStore.deletePlayerById(id, changedOrderPlayers);
     return { success: true, deletedPlayer: p };
   }
 

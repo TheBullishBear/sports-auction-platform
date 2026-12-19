@@ -333,6 +333,49 @@ export class PgStore {
     });
   }
 
+  public upsertPlayersBatch(players: Player[]): void {
+    const snapshot = players.map((p) => ({ ...p }));
+    this.enqueueWrite('upsertPlayersBatch', async () => {
+      await this.withTransaction(async (client) => {
+        for (const p of snapshot) {
+          await client.query(
+            `INSERT INTO auction_players (id, order_index, data, updated_at)
+             VALUES ($1, $2, $3::jsonb, NOW())
+             ON CONFLICT (id) DO UPDATE SET order_index = EXCLUDED.order_index, data = EXCLUDED.data, updated_at = NOW()`,
+            [p.id, p.orderIndex, JSON.stringify(p)]
+          );
+        }
+        await client.query(
+          `INSERT INTO app_meta (key, value, updated_at)
+           VALUES ('players_initialized', 'true', NOW())
+           ON CONFLICT (key) DO UPDATE SET value = 'true', updated_at = NOW()`
+        );
+      });
+    });
+  }
+
+  public deletePlayerById(id: string, reindexedPlayers: Player[]): void {
+    const snapshot = reindexedPlayers.map((p) => ({ ...p }));
+    this.enqueueWrite(`deletePlayer:${id}`, async () => {
+      await this.withTransaction(async (client) => {
+        await client.query('DELETE FROM auction_players WHERE id = $1', [id]);
+        for (const p of snapshot) {
+          await client.query(
+            `INSERT INTO auction_players (id, order_index, data, updated_at)
+             VALUES ($1, $2, $3::jsonb, NOW())
+             ON CONFLICT (id) DO UPDATE SET order_index = EXCLUDED.order_index, data = EXCLUDED.data, updated_at = NOW()`,
+            [p.id, p.orderIndex, JSON.stringify(p)]
+          );
+        }
+        await client.query(
+          `INSERT INTO app_meta (key, value, updated_at)
+           VALUES ('players_initialized', 'true', NOW())
+           ON CONFLICT (key) DO UPDATE SET value = 'true', updated_at = NOW()`
+        );
+      });
+    });
+  }
+
   public appendLedger(entry: BidLedgerEntry): void {
     const copy = { ...entry };
     this.enqueueWrite('appendLedger', async () => {
