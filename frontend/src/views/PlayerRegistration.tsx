@@ -454,7 +454,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               )}
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                  Contact Number
+                  Contact Number (whatsapp number only)
                 </span>
                 <span className="font-mono font-bold text-white text-xs">
                   {registeredPlayer.contactNumber || 'On Record'}
@@ -905,7 +905,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 <div>
                   <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${errorField === 'contactNumber' ? 'text-rose-400' : 'text-slate-300'}`}>
                     <Phone className={`w-3.5 h-3.5 ${errorField === 'contactNumber' ? 'text-rose-400' : 'text-amber-400'}`} />
-                    <span>Contact Number (add WhatsApp number) *</span>
+                    <span>Contact Number (whatsapp number only) *</span>
                   </label>
                   <input
                     ref={contactInputRef}
@@ -1224,7 +1224,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
 
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                    Contact Number
+                    Contact Number (whatsapp number only)
                   </span>
                   <span className="font-mono text-slate-300 text-xs truncate block font-bold">
                     {contactNumber || 'Contact on file'}

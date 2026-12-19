@@ -2627,7 +2627,7 @@ export const AdminConsole: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                    WhatsApp Number
+                    Contact Number (whatsapp number only)
                   </label>
                   <input
                     type="tel"
