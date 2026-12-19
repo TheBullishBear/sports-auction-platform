@@ -463,7 +463,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
               {registeredPlayer.alternateNumber && (
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                    Alternate Number
+                    Alternate Number (whatsapp number only)
                   </span>
                   <span className="font-mono font-bold text-white text-xs">
                     {registeredPlayer.alternateNumber}
@@ -933,7 +933,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                 <div>
                   <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${errorField === 'alternateNumber' ? 'text-rose-400' : 'text-slate-300'}`}>
                     <Phone className={`w-3.5 h-3.5 ${errorField === 'alternateNumber' ? 'text-rose-400' : 'text-slate-400'}`} />
-                    <span>Alternate Number</span>
+                    <span>Alternate Number (whatsapp number only)</span>
                   </label>
                   <input
                     ref={alternateInputRef}
@@ -945,7 +945,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onNaviga
                       setAlternateNumber(e.target.value.replace(/\D/g, ''));
                       clearFieldError('alternateNumber');
                     }}
-                    placeholder="Enter 10-digit alternate number"
+                    placeholder="Enter 10-digit WhatsApp alternate number"
                     className={getInputClassName('alternateNumber', 'font-mono text-sm font-bold placeholder:font-sans placeholder:font-normal')}
                   />
                   {errorField === 'alternateNumber' && errorMsg && (

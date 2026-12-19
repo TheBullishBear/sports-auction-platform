@@ -40,7 +40,7 @@ export const downloadPlayersCsv = (
     'Name',
     'Age',
     'Contact Number (whatsapp number only)',
-    'Alternate Number',
+    'Alternate Number (whatsapp number only)',
     'Village Name',
     'Tournament',
     'Registration Status',
