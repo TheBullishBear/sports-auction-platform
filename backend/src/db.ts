@@ -472,6 +472,105 @@ export class DatabaseManager {
     return { success: true, removedCount };
   }
 
+  /**
+   * Reverts a single SOLD/UNSOLD/ON_BLOCK player back to UPCOMING in the queue
+   * and refunds any spent purse / squad slot on the winning team without deleting the player.
+   */
+  public requeuePlayer(id: string): Player {
+    const p = this.players.get(id);
+    if (!p) throw new Error(`Player ${id} not found`);
+
+    const reverted: Player = {
+      ...p,
+      status: 'UPCOMING',
+      soldPrice: null,
+      winningTeamId: null,
+      currentBid: 0,
+      currentHighBidderId: null,
+    };
+    this.players.set(id, reverted);
+    this.persistSinglePlayer(reverted);
+
+    if (this.session.currentPlayerId === id) {
+      this.session.currentPlayerId = null;
+      this.session.status = 'IDLE';
+      this.session.hammerPhase = 0;
+      this.session.isPaused = false;
+      this.session.lastHighBid = null;
+      this.session.lastBidTimestamp = null;
+      this.persistSession();
+    }
+
+    this.ledger = this.ledger.filter((b) => b.playerId !== id);
+    try {
+      const lines = this.ledger.map((b) => JSON.stringify(b)).join('\n');
+      fs.writeFileSync(this.ledgerFilePath, lines ? lines + '\n' : '', 'utf8');
+    } catch (err) {
+      console.error('Failed to update ledger log:', err);
+    }
+
+    if (this.reconcileTeamsFromPlayers()) {
+      this.persistTeamsToDisk();
+    }
+
+    return { ...reverted };
+  }
+
+  /**
+   * Clears all dummy/test auction outcomes (SOLD / UNSOLD / ON_BLOCK, bids, spent purses, squad counts)
+   * back to UPCOMING while keeping every registered player, photo, tournament, and team name intact.
+   */
+  public resetAuctionSalesOnly(): { resetCount: number } {
+    const changedPlayers: Player[] = [];
+    for (const [id, p] of this.players.entries()) {
+      if (
+        p.status !== 'UPCOMING' ||
+        p.soldPrice !== null ||
+        p.winningTeamId !== null ||
+        p.currentBid !== 0 ||
+        p.currentHighBidderId !== null
+      ) {
+        const reverted: Player = {
+          ...p,
+          status: 'UPCOMING',
+          soldPrice: null,
+          winningTeamId: null,
+          currentBid: 0,
+          currentHighBidderId: null,
+        };
+        this.players.set(id, reverted);
+        changedPlayers.push(reverted);
+      }
+    }
+
+    if (changedPlayers.length > 0) {
+      this.writePlayersJsonOnly();
+      this.pgStore.upsertPlayersBatch(changedPlayers);
+    }
+
+    this.ledger = [];
+    try {
+      fs.writeFileSync(this.ledgerFilePath, '', 'utf8');
+    } catch (err) {
+      console.error('Failed to clear ledger log:', err);
+    }
+    this.pgStore.clearLedger();
+
+    this.session.currentPlayerId = null;
+    this.session.status = 'IDLE';
+    this.session.hammerPhase = 0;
+    this.session.isPaused = false;
+    this.session.lastHighBid = null;
+    this.session.lastBidTimestamp = null;
+    this.persistSession();
+
+    if (this.reconcileTeamsFromPlayers()) {
+      this.persistTeamsToDisk();
+    }
+
+    return { resetCount: changedPlayers.length };
+  }
+
   public getTeam(id: string): Team | undefined {
     const t = this.teams.get(id);
     return t ? { ...t, playersAcquired: [...t.playersAcquired] } : undefined;

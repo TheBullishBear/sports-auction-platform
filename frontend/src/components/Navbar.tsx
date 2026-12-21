@@ -41,7 +41,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onSelectView }) => 
   } = useAuction();
 
   const handleReset = async () => {
-    if (window.confirm('Reset auction state, team budgets, and player roster to initial seed?')) {
+    if (
+      window.confirm(
+        'WARNING: This wipes ALL your registered players and teams back to default demo IPL players! To clear ONLY dummy test auction sales while keeping all your real players, click "Reset Sales (Keep Players)" in Auction Desk instead. Proceed with full wipe?'
+      )
+    ) {
       await resetAuction();
     }
   };

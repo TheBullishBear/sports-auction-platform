@@ -71,6 +71,8 @@ export const AdminConsole: React.FC = () => {
     importPlayersCsv,
     deletePlayer,
     promotePlayer,
+    requeuePlayer,
+    resetAuctionSalesOnly,
     clearAllPlayers,
     setCommonMinBasePrice,
     setMaxPursePerTeam,
@@ -557,6 +559,36 @@ export const AdminConsole: React.FC = () => {
     }
   };
 
+  const handleRequeuePlayer = async (id: string, name: string) => {
+    if (
+      window.confirm(
+        `Revert "${name}" back to In Queue and refund the team's spent purse & squad slot? (The player stays in your pool.)`
+      )
+    ) {
+      const res = await requeuePlayer(id);
+      if (res.success) {
+        showFeedback(res.message);
+      } else {
+        alert(res.message || 'Failed to revert player.');
+      }
+    }
+  };
+
+  const handleResetSalesOnly = async () => {
+    if (
+      window.confirm(
+        'Clear ALL dummy/test auction sales (SOLD / UNSOLD / ON BLOCK) and refund all team budgets back to 0? All your real players, photos, and team names will stay 100% safe.'
+      )
+    ) {
+      const res = await resetAuctionSalesOnly();
+      if (res.success) {
+        showFeedback(res.message);
+      } else {
+        alert(res.message || 'Failed to reset auction sales.');
+      }
+    }
+  };
+
   const openTournamentLimitsModal = (preferredTournamentId?: string) => {
     const target =
       tournaments.find((t) => t.id === preferredTournamentId) ||
@@ -958,6 +990,19 @@ export const AdminConsole: React.FC = () => {
             <Users className="w-3.5 h-3.5" />
             <span>Edit Teams</span>
           </button>
+
+          {/* Safe Reset Sales Only (Keeps All Real Players & Teams) */}
+          {playersQueue.some((p) => p.status !== 'UPCOMING') && (
+            <button
+              type="button"
+              onClick={handleResetSalesOnly}
+              title="Clear dummy SOLD/UNSOLD auction outcomes and refund team purses without deleting any players or teams"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/40 text-amber-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Sales (Keep Players)</span>
+            </button>
+          )}
 
 
           <button
@@ -1932,6 +1977,17 @@ export const AdminConsole: React.FC = () => {
                               <span>Promote</span>
                             </button>
                           )}
+                          {(isSold || isUnsold || isCurrent) && (
+                            <button
+                              type="button"
+                              onClick={() => handleRequeuePlayer(p.id, p.name)}
+                              title={`Revert ${p.name} back to In Queue & refund team purse`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500 text-sky-300 hover:text-slate-950 border border-sky-500/40 text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Undo Sale</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleSelectPlayer(p.id)}
@@ -2062,6 +2118,19 @@ export const AdminConsole: React.FC = () => {
 
                   {/* Action Buttons */}
                   <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                    {(isSold || isUnsold || isCurrent) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRequeuePlayer(p.id, p.name);
+                        }}
+                        title={`Undo Sale / Re-queue ${p.name}`}
+                        className="p-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-slate-950 border border-sky-500/40 transition-colors shadow-sm"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {regStatus === 'WAITING' && (
                       <button
                         type="button"

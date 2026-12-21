@@ -91,6 +91,8 @@ interface AuctionContextType {
     message: string;
   }>;
   promotePlayer: (playerId: string) => Promise<{ success: boolean; message: string; player?: Player }>;
+  requeuePlayer: (playerId: string) => Promise<{ success: boolean; message: string; player?: Player }>;
+  resetAuctionSalesOnly: () => Promise<{ success: boolean; resetCount?: number; message: string }>;
   clearAllPlayers: () => Promise<{ success: boolean; message: string; removedCount?: number }>;
   setCommonMinBasePrice: (
     amount: number,
@@ -566,6 +568,28 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, []);
 
+  const requeuePlayer = useCallback(async (playerId: string) => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/players/${encodeURIComponent(playerId)}/requeue`, {
+        method: 'POST',
+      });
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to revert player back to queue.' };
+    }
+  }, []);
+
+  const resetAuctionSalesOnly = useCallback(async () => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/auction/reset-sales`, {
+        method: 'POST',
+      });
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to clear auction sales.' };
+    }
+  }, []);
+
   const clearAllPlayers = useCallback(async () => {
     if (!socketRef.current) {
       return { success: false, message: 'Socket not connected' };
@@ -693,6 +717,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         importPlayersCsv,
         deletePlayer,
         promotePlayer,
+        requeuePlayer,
+        resetAuctionSalesOnly,
         clearAllPlayers,
         setCommonMinBasePrice,
         setMaxPursePerTeam,

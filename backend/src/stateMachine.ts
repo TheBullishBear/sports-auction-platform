@@ -853,6 +853,40 @@ export class AuctionStateMachine {
     };
   }
 
+  // Action 9C: Undo a player's SOLD/UNSOLD/ON_BLOCK state back to UPCOMING (refunding team purse & slot)
+  public requeuePlayer(playerId: string): { success: boolean; message: string; player?: Player } {
+    const existing = this.db.getPlayer(playerId);
+    if (!existing) {
+      return { success: false, message: `Player ${playerId} not found.` };
+    }
+
+    const reverted = this.db.requeuePlayer(playerId);
+    this.recentSales = this.recentSales.filter((s) => s.player.id !== playerId);
+    this.notifyStateChange();
+
+    return {
+      success: true,
+      message: `${reverted.name} reverted back to queue (any spent purse & squad slot refunded).`,
+      player: this.toLightweightPlayer(reverted),
+    };
+  }
+
+  // Action 9D: Reset all SOLD/UNSOLD/active bids while keeping ALL registered players, photos, and team names intact
+  public resetAuctionSalesOnly(): { success: boolean; resetCount: number; message: string } {
+    this.stopTimer();
+    this.recentSales = [];
+    const { resetCount } = this.db.resetAuctionSalesOnly();
+    this.notifyStateChange();
+    return {
+      success: true,
+      resetCount,
+      message:
+        resetCount > 0
+          ? `Cleared ${resetCount} auction outcome(s) & refunded all team purses. All registered players and team names were preserved.`
+          : 'All players are already in queue and team purses are full.',
+    };
+  }
+
   // Action 9E: Manually promote a Waiting List player to Confirmed
   public promotePlayer(playerId: string): {
     success: boolean;

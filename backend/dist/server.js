@@ -152,6 +152,16 @@ app.post('/api/players/:id/promote', async (req, res) => {
     await pgStore.flushWrites();
     res.json(result);
 });
+app.post('/api/players/:id/requeue', async (req, res) => {
+    const result = stateMachine.requeuePlayer(req.params.id);
+    await pgStore.flushWrites();
+    res.json(result);
+});
+app.post('/api/auction/reset-sales', async (_req, res) => {
+    const result = stateMachine.resetAuctionSalesOnly();
+    await pgStore.flushWrites();
+    res.json(result);
+});
 app.delete('/api/players', async (_req, res) => {
     const result = stateMachine.clearAllPlayers();
     await pgStore.flushWrites();
