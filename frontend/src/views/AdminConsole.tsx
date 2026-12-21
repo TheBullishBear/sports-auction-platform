@@ -53,10 +53,12 @@ import { BiddingTicker } from '../components/BiddingTicker';
 import { compressImageFile } from '../utils/imageUtils';
 import { formatTournamentName, getTournamentCapacityStats } from '../utils/tournamentUtils';
 import { downloadPlayersCsv, parsePlayersCsvText } from '../utils/csvExport';
+import { getTeamBidEligibility } from '../utils/auctionUtils';
 
 export const AdminConsole: React.FC = () => {
   const {
     snapshot,
+    placeBid,
     selectPlayer,
     startBidding,
     hammerStrike,
@@ -149,6 +151,7 @@ export const AdminConsole: React.FC = () => {
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
   const [isTogglingRegistration, setIsTogglingRegistration] = useState<boolean>(false);
   const [isImportingCsv, setIsImportingCsv] = useState<boolean>(false);
+  const [biddingTeamId, setBiddingTeamId] = useState<string | null>(null);
   const csvImportInputRef = useRef<HTMLInputElement>(null);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
 
@@ -329,7 +332,7 @@ export const AdminConsole: React.FC = () => {
     );
   }
 
-  const { session, currentPlayer, currentHighBid, bidHistory, playersQueue, teams } = snapshot;
+  const { session, currentPlayer, currentHighBid, nextMinimumBid, nextIncrement, bidHistory, playersQueue, teams } = snapshot;
   const highBidderTeam = teams.find((t) => t.id === currentPlayer?.currentHighBidderId) || null;
 
   const showFeedback = (msg: string) => {
@@ -340,6 +343,20 @@ export const AdminConsole: React.FC = () => {
   const handleSelectPlayer = async (playerId: string) => {
     const res = await selectPlayer(playerId);
     showFeedback(res.message);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePlaceTeamBid = async (team: Team) => {
+    if (!currentPlayer) return;
+    setBiddingTeamId(team.id);
+    try {
+      const res = await placeBid(currentPlayer.id, team.id, nextMinimumBid);
+      if (!res.success) {
+        showFeedback(res.reason || 'Bid rejected by rules engine.');
+      }
+    } finally {
+      setBiddingTeamId(null);
+    }
   };
 
   const handleStartBidding = async () => {
@@ -1164,24 +1181,172 @@ export const AdminConsole: React.FC = () => {
         <div className="lg:col-span-2 space-y-6">
           <PlayerHeroCard player={currentPlayer} highBidderTeam={highBidderTeam} />
 
-          {/* Master Hammer Control Panel */}
-          <div className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl backdrop-blur-xl">
-            <h3 className="font-display font-extrabold text-sm uppercase tracking-wider text-slate-300 mb-4 flex items-center gap-2">
-              <Gavel className="w-4 h-4 text-amber-400" />
-              Tactile Hammer & Session Transitions
-            </h3>
+          {/* Unified Team Bidding & Hammer Control Panel */}
+          <div className="p-5 sm:p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl backdrop-blur-xl space-y-5">
+            {/* Top Floor Bar: Open Bidding + Next Bid Price */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Gavel className="w-4 h-4 text-amber-400" />
+                <span className="font-display font-extrabold text-sm uppercase tracking-wider text-slate-200">
+                  Live Bidding & Hammer Desk
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+                    isBiddingActive
+                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                      : 'bg-slate-800 text-slate-400 border border-slate-700'
+                  }`}
+                >
+                  {isBiddingActive ? 'Floor Open' : 'Floor Closed'}
+                </span>
+              </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="flex items-center gap-3">
+                {currentPlayer && (
+                  <div className="px-3 py-1 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs">
+                    <span className="text-sky-400 font-bold uppercase mr-1.5">Next Bid:</span>
+                    <span className="font-display font-black text-white">
+                      {formatCurrency(nextMinimumBid)}
+                    </span>
+                    {currentPlayer.currentBid > 0 && (
+                      <span className="text-slate-400 ml-1 text-[10px]">
+                        (+{formatCurrency(nextIncrement)})
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {!isBiddingActive && (
+                  <button
+                    onClick={handleStartBidding}
+                    disabled={!currentPlayer || currentPlayer.status === 'SOLD'}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-amber-500/20 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-slate-950" />
+                    <span>Open Bidding</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 1-Click Team Bid Grid (Same Screen Bidding) */}
+            <div>
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Team Bid Buttons — Click franchise to place bid directly
+                </span>
+                {!currentPlayer && (
+                  <span className="text-[11px] text-amber-400/90 font-semibold">
+                    Select a player from the roster below to start
+                  </span>
+                )}
+                {currentPlayer && !isBiddingActive && currentPlayer.status !== 'SOLD' && (
+                  <span className="text-[11px] text-amber-400/90 font-semibold">
+                    Click &ldquo;Open Bidding&rdquo; above to unlock bids
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {teams.map((team) => {
+                  const {
+                    isLeading,
+                    canAfford,
+                    isReserveLocked,
+                    hasSlots,
+                    hasOverseasSlots,
+                    canBid,
+                  } = getTeamBidEligibility(team, currentPlayer, session, nextMinimumBid, isBiddingActive);
+                  const isSubmitting = biddingTeamId === team.id;
+
+                  return (
+                    <button
+                      key={team.id}
+                      type="button"
+                      disabled={!canBid || isSubmitting}
+                      onClick={() => handlePlaceTeamBid(team)}
+                      className={`flex flex-col justify-between p-3 rounded-2xl border text-left transition-all cursor-pointer disabled:cursor-not-allowed ${
+                        isLeading
+                          ? 'bg-emerald-500/15 border-emerald-400 ring-2 ring-emerald-500/25 shadow-lg shadow-emerald-500/10'
+                          : canBid
+                          ? 'bg-slate-800/80 hover:bg-blue-600/25 border-slate-700 hover:border-blue-400 active:scale-[0.98]'
+                          : 'bg-slate-900/60 border-slate-800/80 opacity-55'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: team.primaryColor }}
+                          />
+                          <span className="font-display font-black text-xs text-white truncate">
+                            {team.code}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold text-slate-400">
+                          {team.currentSlots}/{team.maxSlots}P
+                        </span>
+                      </div>
+
+                      <div className="text-[11px] font-medium text-slate-300 truncate mb-1">
+                        {team.name}
+                      </div>
+
+                      <div className="text-[11px] font-mono font-bold text-emerald-400 mb-2">
+                        {formatCurrency(team.remainingPurse)}
+                      </div>
+
+                      <div
+                        className={`w-full py-1.5 px-2 rounded-xl text-center text-[11px] font-display font-black uppercase tracking-wider ${
+                          isLeading
+                            ? 'bg-emerald-500 text-slate-950'
+                            : isSubmitting
+                            ? 'bg-amber-400 text-slate-950'
+                            : !isBiddingActive
+                            ? 'bg-slate-800 text-slate-400'
+                            : !hasSlots
+                            ? 'bg-slate-800 text-slate-400'
+                            : !hasOverseasSlots
+                            ? 'bg-rose-950/60 text-rose-300'
+                            : isReserveLocked || !canAfford
+                            ? 'bg-amber-950/60 text-amber-300'
+                            : 'bg-blue-600 text-white shadow-sm'
+                        }`}
+                      >
+                        {isLeading
+                          ? '✓ Highest'
+                          : isSubmitting
+                          ? 'Bidding...'
+                          : !isBiddingActive
+                          ? 'Closed'
+                          : !hasSlots
+                          ? 'Squad Full'
+                          : !hasOverseasSlots
+                          ? 'OS Full'
+                          : isReserveLocked
+                          ? 'Reserve Lock'
+                          : !canAfford
+                          ? 'Low Purse'
+                          : `Bid ${formatCurrency(nextMinimumBid)}`}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Hammer Action Buttons Directly Underneath */}
+            <div className="pt-4 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {/* Going Once */}
               <button
                 onClick={() => handleHammerStrike('GOING_1')}
                 disabled={!isBiddingActive}
-                className="flex flex-col items-center justify-center p-4 rounded-2xl bg-amber-950/40 hover:bg-amber-900/60 border border-amber-500/40 text-amber-300 transition-all disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg"
+                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-amber-950/40 hover:bg-amber-900/60 border border-amber-500/40 text-amber-300 transition-all disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg cursor-pointer"
               >
-                <span className="font-display font-black text-lg group-hover:scale-110 transition-transform">
+                <span className="font-display font-black text-base group-hover:scale-105 transition-transform">
                   GOING 1
                 </span>
-                <span className="text-[10px] font-semibold uppercase text-amber-400/80 mt-1">
+                <span className="text-[10px] font-semibold uppercase text-amber-400/80 mt-0.5">
                   First Call
                 </span>
               </button>
@@ -1190,12 +1355,12 @@ export const AdminConsole: React.FC = () => {
               <button
                 onClick={() => handleHammerStrike('GOING_2')}
                 disabled={!isBiddingActive}
-                className="flex flex-col items-center justify-center p-4 rounded-2xl bg-orange-950/40 hover:bg-orange-900/60 border border-orange-500/40 text-orange-300 transition-all disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg"
+                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-orange-950/40 hover:bg-orange-900/60 border border-orange-500/40 text-orange-300 transition-all disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg cursor-pointer"
               >
-                <span className="font-display font-black text-lg group-hover:scale-110 transition-transform">
+                <span className="font-display font-black text-base group-hover:scale-105 transition-transform">
                   GOING 2
                 </span>
-                <span className="text-[10px] font-semibold uppercase text-orange-400/80 mt-1">
+                <span className="text-[10px] font-semibold uppercase text-orange-400/80 mt-0.5">
                   Fair Warning
                 </span>
               </button>
@@ -1204,9 +1369,9 @@ export const AdminConsole: React.FC = () => {
               <button
                 onClick={() => handleHammerStrike('SOLD')}
                 disabled={!currentPlayer || currentPlayer.currentBid === 0}
-                className="flex flex-col items-center justify-center p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-black transition-all shadow-xl shadow-emerald-600/30 disabled:opacity-30 disabled:cursor-not-allowed group"
+                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-black transition-all shadow-xl shadow-emerald-600/30 disabled:opacity-30 disabled:cursor-not-allowed group cursor-pointer"
               >
-                <CheckCircle2 className="w-6 h-6 mb-1 text-slate-950 stroke-[2.5] group-hover:scale-110 transition-transform" />
+                <CheckCircle2 className="w-5 h-5 mb-0.5 text-slate-950 stroke-[2.5] group-hover:scale-105 transition-transform" />
                 <span className="font-display text-base tracking-wider">SOLD!</span>
                 <span className="text-[9px] uppercase font-bold text-slate-900">
                   Drop Gavel
@@ -1217,51 +1382,14 @@ export const AdminConsole: React.FC = () => {
               <button
                 onClick={() => handleHammerStrike('UNSOLD')}
                 disabled={!currentPlayer || currentPlayer.status === 'SOLD'}
-                className="flex flex-col items-center justify-center p-4 rounded-2xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-500/40 text-rose-300 transition-all disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg"
+                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-500/40 text-rose-300 transition-all disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg cursor-pointer"
               >
-                <XCircle className="w-6 h-6 mb-1 text-rose-400 group-hover:scale-110 transition-transform" />
+                <XCircle className="w-5 h-5 mb-0.5 text-rose-400 group-hover:scale-105 transition-transform" />
                 <span className="font-display font-black text-base">UNSOLD</span>
                 <span className="text-[9px] uppercase font-bold text-rose-400/80">
                   Pass Lot
                 </span>
               </button>
-            </div>
-
-            {/* Manual Bidding Floor Management Row */}
-            <div className="mt-6 pt-5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 font-semibold">Floor Status:</span>
-                <span
-                  className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
-                    isBiddingActive
-                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                      : 'bg-slate-800 text-slate-400 border border-slate-700'
-                  }`}
-                >
-                  {isBiddingActive ? 'Floor Open for Bids' : 'Floor Closed'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {!isBiddingActive ? (
-                  <button
-                    onClick={handleStartBidding}
-                    disabled={!currentPlayer || currentPlayer.status === 'SOLD'}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-amber-500/20"
-                  >
-                    <Play className="w-4 h-4 fill-slate-950" />
-                    <span>Open Bidding</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleHammerStrike('GOING_1')}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/40 font-bold text-xs uppercase tracking-wider transition-all"
-                  >
-                    <Gavel className="w-4 h-4" />
-                    <span>Call Going 1</span>
-                  </button>
-                )}
-              </div>
             </div>
           </div>
         </div>

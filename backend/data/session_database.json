@@ -10,5 +10,5 @@
   "minBasePrice": 20000000,
   "maxPursePerTeam": 1000000000,
   "totalPlayersPerTeam": 11,
-  "isRegistrationOpen": true
+  "isRegistrationOpen": false
 }
