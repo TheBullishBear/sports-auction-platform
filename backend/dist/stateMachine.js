@@ -651,6 +651,60 @@ class AuctionStateMachine {
             player: this.toLightweightPlayer(reverted),
         };
     }
+    // Action 9F: Admin edits a SOLD player's sale price and/or transfers them to another team (auto-reconciles budgets)
+    updatePlayerSale(playerId, updates) {
+        const existing = this.db.getPlayer(playerId);
+        if (!existing) {
+            return { success: false, message: `Player ${playerId} not found.` };
+        }
+        if (existing.status !== 'SOLD') {
+            return { success: false, message: `${existing.name} is not currently marked as SOLD.` };
+        }
+        const targetTeamId = (updates.winningTeamId ?? existing.winningTeamId ?? '').trim();
+        const targetTeam = targetTeamId ? this.db.getTeam(targetTeamId) : undefined;
+        if (!targetTeam) {
+            return { success: false, message: 'Selected franchise team was not found.' };
+        }
+        const nextSoldPrice = updates.soldPrice !== undefined ? Number(updates.soldPrice) : Number(existing.soldPrice ?? 0);
+        if (!Number.isFinite(nextSoldPrice) || nextSoldPrice < 0) {
+            return { success: false, message: 'Sold price must be zero or a positive amount.' };
+        }
+        const allPlayers = this.db.getAllPlayers();
+        const otherAssigned = allPlayers.filter((p) => p.id !== playerId && p.status === 'SOLD' && p.winningTeamId === targetTeam.id);
+        if (existing.winningTeamId !== targetTeam.id && otherAssigned.length >= targetTeam.maxSlots) {
+            return {
+                success: false,
+                message: `${targetTeam.name} (${targetTeam.code}) squad is already full (${targetTeam.maxSlots}/${targetTeam.maxSlots}).`,
+            };
+        }
+        const otherSpent = otherAssigned.reduce((sum, p) => sum + (p.soldPrice || 0), 0);
+        if (otherSpent + nextSoldPrice > targetTeam.totalPurse) {
+            return {
+                success: false,
+                message: `${targetTeam.name} only has ${rulesEngine_1.BidRulesEngine.formatINR(Math.max(0, targetTeam.totalPurse - otherSpent))} available before this purchase.`,
+            };
+        }
+        const updated = this.db.updatePlayer(playerId, {
+            status: 'SOLD',
+            soldPrice: nextSoldPrice,
+            winningTeamId: targetTeam.id,
+            currentBid: nextSoldPrice,
+            currentHighBidderId: targetTeam.id,
+        });
+        if (this.db.reconcileTeamsFromPlayers()) {
+            this.db.persistTeamsToDisk();
+        }
+        const freshTeam = this.db.getTeam(targetTeam.id) || targetTeam;
+        this.recentSales = this.recentSales.map((s) => s.player.id === playerId
+            ? { ...s, player: this.toLightweightPlayer(updated), team: freshTeam, price: nextSoldPrice }
+            : s);
+        this.notifyStateChange();
+        return {
+            success: true,
+            message: `Updated ${updated.name}: assigned to ${targetTeam.name} (${targetTeam.code}) at ${rulesEngine_1.BidRulesEngine.formatINR(nextSoldPrice)}. Team budgets updated.`,
+            player: this.toLightweightPlayer(updated),
+        };
+    }
     // Action 9D: Reset all SOLD/UNSOLD/active bids while keeping ALL registered players, photos, and team names intact
     resetAuctionSalesOnly() {
         this.stopTimer();

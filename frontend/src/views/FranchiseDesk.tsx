@@ -13,6 +13,7 @@ import {
 import { useAuction } from '../context/AuctionContext';
 import { Team } from '../types';
 import { getTeamBidEligibility } from '../utils/auctionUtils';
+import { TeamRosterModal } from '../components/TeamRosterModal';
 
 export const FranchiseDesk: React.FC = () => {
   const {
@@ -24,6 +25,7 @@ export const FranchiseDesk: React.FC = () => {
 
   const [bidError, setBidError] = useState<{ teamId: string; message: string } | null>(null);
   const [biddingTeamId, setBiddingTeamId] = useState<string | null>(null);
+  const [viewingTeamId, setViewingTeamId] = useState<string | null>(null);
 
   if (!snapshot) {
     return (
@@ -232,7 +234,7 @@ export const FranchiseDesk: React.FC = () => {
             Franchise Floor Matrix (Grid Mode)
           </h3>
           <span className="text-xs text-slate-400 font-medium">
-            Click [BID] on any franchise to fire a live bid with sub-50ms latency
+            Click a team card to view/edit squad • Click [BID] to bid
           </span>
         </div>
 
@@ -265,21 +267,40 @@ export const FranchiseDesk: React.FC = () => {
                     : 'border-slate-800 hover:border-slate-700 hover:shadow-2xl'
                 }`}
               >
+                {/* Top Clickable Team Header + Logo + Stats (Opens Purchased Squad Modal) */}
+                <div
+                  onClick={() => setViewingTeamId(team.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setViewingTeamId(team.id);
+                    }
+                  }}
+                  title={`Click to view ${team.name}'s purchased players`}
+                  className="flex-1 flex flex-col cursor-pointer hover:bg-slate-800/30 transition-colors"
+                >
                 {/* Team Label on Top (e.g. Team 1, Team 2) */}
                 <div className="px-4 py-2.5 bg-slate-950/80 border-b border-slate-800/80 flex items-center justify-between">
                   <span className="font-display font-black text-xs text-white uppercase tracking-wider">
                     Team {idx + 1}
                   </span>
-                  <span
-                    className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                    style={{
-                      backgroundColor: `${team.primaryColor}25`,
-                      color: team.primaryColor === '#000000' ? '#ffffff' : team.primaryColor,
-                      border: `1px solid ${team.primaryColor}55`,
-                    }}
-                  >
-                    {team.code}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-semibold text-sky-300 underline decoration-sky-500/40">
+                      Squad ({team.currentSlots})
+                    </span>
+                    <span
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: `${team.primaryColor}25`,
+                        color: team.primaryColor === '#000000' ? '#ffffff' : team.primaryColor,
+                        border: `1px solid ${team.primaryColor}55`,
+                      }}
+                    >
+                      {team.code}
+                    </span>
+                  </div>
                 </div>
 
                 {/* 
@@ -391,6 +412,7 @@ export const FranchiseDesk: React.FC = () => {
                     </div>
                   )}
                 </div>
+                </div>
 
                 {/* 
                   Dedicated One-Click [BID] Button
@@ -494,6 +516,12 @@ export const FranchiseDesk: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Team Squad & Purchases Modal */}
+      <TeamRosterModal
+        teamId={viewingTeamId}
+        onClose={() => setViewingTeamId(null)}
+      />
     </div>
   );
 };

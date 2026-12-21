@@ -92,6 +92,10 @@ interface AuctionContextType {
   }>;
   promotePlayer: (playerId: string) => Promise<{ success: boolean; message: string; player?: Player }>;
   requeuePlayer: (playerId: string) => Promise<{ success: boolean; message: string; player?: Player }>;
+  updatePlayerSale: (
+    playerId: string,
+    updates: { soldPrice?: number; winningTeamId?: string }
+  ) => Promise<{ success: boolean; message: string; player?: Player }>;
   resetAuctionSalesOnly: () => Promise<{ success: boolean; resetCount?: number; message: string }>;
   clearAllPlayers: () => Promise<{ success: boolean; message: string; removedCount?: number }>;
   setCommonMinBasePrice: (
@@ -579,6 +583,22 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, []);
 
+  const updatePlayerSale = useCallback(
+    async (playerId: string, updates: { soldPrice?: number; winningTeamId?: string }) => {
+      try {
+        const res = await fetch(`${getApiBase()}/api/players/${encodeURIComponent(playerId)}/sale`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates),
+        });
+        return await res.json();
+      } catch (err: any) {
+        return { success: false, message: err?.message || 'Failed to update player sale details.' };
+      }
+    },
+    []
+  );
+
   const resetAuctionSalesOnly = useCallback(async () => {
     try {
       const res = await fetch(`${getApiBase()}/api/auction/reset-sales`, {
@@ -718,6 +738,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deletePlayer,
         promotePlayer,
         requeuePlayer,
+        updatePlayerSale,
         resetAuctionSalesOnly,
         clearAllPlayers,
         setCommonMinBasePrice,

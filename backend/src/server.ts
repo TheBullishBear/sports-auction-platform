@@ -184,6 +184,12 @@ app.post('/api/players/:id/requeue', async (req: Request, res: Response) => {
   res.json(result);
 });
 
+app.put('/api/players/:id/sale', async (req: Request, res: Response) => {
+  const result = stateMachine.updatePlayerSale(req.params.id, req.body || {});
+  await pgStore.flushWrites();
+  res.json(result);
+});
+
 app.post('/api/auction/reset-sales', async (_req: Request, res: Response) => {
   const result = stateMachine.resetAuctionSalesOnly();
   await pgStore.flushWrites();

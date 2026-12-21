@@ -54,6 +54,7 @@ import { compressImageFile } from '../utils/imageUtils';
 import { formatTournamentName, getTournamentCapacityStats } from '../utils/tournamentUtils';
 import { downloadPlayersCsv, parsePlayersCsvText } from '../utils/csvExport';
 import { getTeamBidEligibility } from '../utils/auctionUtils';
+import { TeamRosterModal } from '../components/TeamRosterModal';
 
 export const AdminConsole: React.FC = () => {
   const {
@@ -154,6 +155,7 @@ export const AdminConsole: React.FC = () => {
   const [isTogglingRegistration, setIsTogglingRegistration] = useState<boolean>(false);
   const [isImportingCsv, setIsImportingCsv] = useState<boolean>(false);
   const [biddingTeamId, setBiddingTeamId] = useState<string | null>(null);
+  const [viewingTeamId, setViewingTeamId] = useState<string | null>(null);
   const csvImportInputRef = useRef<HTMLInputElement>(null);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
 
@@ -1305,17 +1307,14 @@ export const AdminConsole: React.FC = () => {
                   const isSubmitting = biddingTeamId === team.id;
 
                   return (
-                    <button
+                    <div
                       key={team.id}
-                      type="button"
-                      disabled={!canBid || isSubmitting}
-                      onClick={() => handlePlaceTeamBid(team)}
-                      className={`flex flex-col justify-between p-3 rounded-2xl border text-left transition-all cursor-pointer disabled:cursor-not-allowed ${
+                      className={`flex flex-col justify-between p-3 rounded-2xl border text-left transition-all ${
                         isLeading
                           ? 'bg-emerald-500/15 border-emerald-400 ring-2 ring-emerald-500/25 shadow-lg shadow-emerald-500/10'
                           : canBid
-                          ? 'bg-slate-800/80 hover:bg-blue-600/25 border-slate-700 hover:border-blue-400 active:scale-[0.98]'
-                          : 'bg-slate-900/60 border-slate-800/80 opacity-55'
+                          ? 'bg-slate-800/80 border-slate-700 hover:border-blue-400/70'
+                          : 'bg-slate-900/60 border-slate-800/80 opacity-80'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5 mb-1.5">
@@ -1328,9 +1327,14 @@ export const AdminConsole: React.FC = () => {
                             {team.code}
                           </span>
                         </div>
-                        <span className="text-[10px] font-mono font-bold text-slate-400">
+                        <button
+                          type="button"
+                          onClick={() => setViewingTeamId(team.id)}
+                          title={`Click to view / edit ${team.name} squad`}
+                          className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-950/70 hover:bg-sky-500/20 text-sky-300 border border-slate-700 hover:border-sky-400/50 transition-colors cursor-pointer"
+                        >
                           {team.currentSlots}/{team.maxSlots}P
-                        </span>
+                        </button>
                       </div>
 
                       <div className="text-[11px] font-medium text-slate-300 truncate mb-1">
@@ -1341,8 +1345,11 @@ export const AdminConsole: React.FC = () => {
                         {formatCurrency(team.remainingPurse)}
                       </div>
 
-                      <div
-                        className={`w-full py-1.5 px-2 rounded-xl text-center text-[11px] font-display font-black uppercase tracking-wider ${
+                      <button
+                        type="button"
+                        disabled={!canBid || isSubmitting}
+                        onClick={() => handlePlaceTeamBid(team)}
+                        className={`w-full py-1.5 px-2 rounded-xl text-center text-[11px] font-display font-black uppercase tracking-wider transition-all cursor-pointer disabled:cursor-not-allowed ${
                           isLeading
                             ? 'bg-emerald-500 text-slate-950'
                             : isSubmitting
@@ -1355,7 +1362,7 @@ export const AdminConsole: React.FC = () => {
                             ? 'bg-rose-950/60 text-rose-300'
                             : isReserveLocked || !canAfford
                             ? 'bg-amber-950/60 text-amber-300'
-                            : 'bg-blue-600 text-white shadow-sm'
+                            : 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm active:scale-[0.98]'
                         }`}
                       >
                         {isLeading
@@ -1373,8 +1380,8 @@ export const AdminConsole: React.FC = () => {
                           : !canAfford
                           ? 'Low Purse'
                           : `Bid ${formatCurrency(nextMinimumBid)}`}
-                      </div>
-                    </button>
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -3677,6 +3684,13 @@ export const AdminConsole: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Team Purchased Squad & Sales Editor Modal */}
+      <TeamRosterModal
+        teamId={viewingTeamId}
+        onClose={() => setViewingTeamId(null)}
+        onFeedback={showFeedback}
+      />
     </div>
   );
 };
