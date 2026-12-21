@@ -8,6 +8,8 @@ import {
   Player,
 } from '../types';
 
+import { ParsedCsvPlayerRow } from '../utils/csvExport';
+
 interface AuctionContextType {
   snapshot: LiveStateSnapshot | null;
   isConnected: boolean;
@@ -79,6 +81,15 @@ interface AuctionContextType {
     }
   ) => Promise<{ success: boolean; message: string; player?: Player; waitlistPosition?: number }>;
   deletePlayer: (playerId: string) => Promise<{ success: boolean; message: string; promotedPlayer?: Player | null }>;
+  importPlayersCsv: (
+    players: ParsedCsvPlayerRow[]
+  ) => Promise<{
+    success: boolean;
+    importedCount?: number;
+    skippedCount?: number;
+    failedCount?: number;
+    message: string;
+  }>;
   promotePlayer: (playerId: string) => Promise<{ success: boolean; message: string; player?: Player }>;
   clearAllPlayers: () => Promise<{ success: boolean; message: string; removedCount?: number }>;
   setCommonMinBasePrice: (
@@ -267,7 +278,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     socket.on('bid:accepted', (payload: { bid: BidLedgerEntry; snapshot: LiveStateSnapshot }) => {
       receivedSocketSnapshot = true;
-      setSnapshot(payload.snapshot);
+      applySnapshot(payload.snapshot);
       audioEffects.playBidBeep();
     });
 
@@ -510,6 +521,23 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const importPlayersCsv = useCallback(async (players: ParsedCsvPlayerRow[]) => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/players/import-csv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ players }),
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        return { success: false, message: `Import failed (${res.status}): ${text || 'Server error'}` };
+      }
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to connect to server for CSV import.' };
+    }
+  }, []);
+
   const deletePlayer = useCallback(
     async (playerId: string) => {
       if (!socketRef.current) {
@@ -662,6 +690,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deleteTeam,
         updatePlayer,
         addNewPlayer,
+        importPlayersCsv,
         deletePlayer,
         promotePlayer,
         clearAllPlayers,

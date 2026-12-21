@@ -137,6 +137,11 @@ app.post('/api/players', async (req, res) => {
     await pgStore.flushWrites();
     res.json(result);
 });
+app.post('/api/players/import-csv', async (req, res) => {
+    const result = stateMachine.importPlayersBatch(req.body?.players || []);
+    await pgStore.flushWrites();
+    res.json(result);
+});
 app.delete('/api/players/:id', async (req, res) => {
     const result = stateMachine.deletePlayer(req.params.id);
     await pgStore.flushWrites();

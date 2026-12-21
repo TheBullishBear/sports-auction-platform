@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Gavel,
   Play,
@@ -52,7 +52,7 @@ import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
 import { compressImageFile } from '../utils/imageUtils';
 import { formatTournamentName, getTournamentCapacityStats } from '../utils/tournamentUtils';
-import { downloadPlayersCsv } from '../utils/csvExport';
+import { downloadPlayersCsv, parsePlayersCsvText } from '../utils/csvExport';
 
 export const AdminConsole: React.FC = () => {
   const {
@@ -66,6 +66,7 @@ export const AdminConsole: React.FC = () => {
     deleteTeam,
     updatePlayer,
     addNewPlayer,
+    importPlayersCsv,
     deletePlayer,
     promotePlayer,
     clearAllPlayers,
@@ -147,6 +148,8 @@ export const AdminConsole: React.FC = () => {
   const [playerViewMode, setPlayerViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedRegLink, setCopiedRegLink] = useState<boolean>(false);
   const [isTogglingRegistration, setIsTogglingRegistration] = useState<boolean>(false);
+  const [isImportingCsv, setIsImportingCsv] = useState<boolean>(false);
+  const csvImportInputRef = useRef<HTMLInputElement>(null);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
 
   // Per-Tournament Limits Modal State
@@ -780,6 +783,28 @@ export const AdminConsole: React.FC = () => {
     showFeedback(res.message);
   };
 
+  const handleImportCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsImportingCsv(true);
+    try {
+      const text = await file.text();
+      const parsedRows = parsePlayersCsvText(text);
+      if (parsedRows.length === 0) {
+        showFeedback('No valid player rows found in that CSV file.');
+        return;
+      }
+      const res = await importPlayersCsv(parsedRows);
+      showFeedback(res.message);
+    } catch (err: any) {
+      showFeedback(err?.message || 'Failed to read CSV file.');
+    } finally {
+      setIsImportingCsv(false);
+    }
+  };
+
   const isBiddingActive =
     session.status === 'BIDDING_ACTIVE' ||
     session.status === 'HAMMER_GOING_1' ||
@@ -1355,6 +1380,25 @@ export const AdminConsole: React.FC = () => {
             >
               <Download className="w-3.5 h-3.5 text-sky-400" />
               <span>Download CSV</span>
+            </button>
+
+            {/* Import / Merge Players CSV Button */}
+            <input
+              ref={csvImportInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportCsvFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => csvImportInputRef.current?.click()}
+              disabled={isImportingCsv}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-white font-bold text-xs transition-all border border-emerald-500/30 shadow-sm cursor-pointer disabled:opacity-50"
+              title="Upload a CSV file to merge new players (automatically skips duplicates already in DB)"
+            >
+              <Upload className="w-3.5 h-3.5 text-emerald-400" />
+              <span>{isImportingCsv ? 'Importing...' : 'Import CSV'}</span>
             </button>
 
             {/* Database API Link */}

@@ -103,3 +103,99 @@ export const downloadPlayersCsv = (
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 };
+
+export interface ParsedCsvPlayerRow {
+  name: string;
+  age?: number;
+  contactNumber?: string;
+  alternateNumber?: string;
+  villageName?: string;
+  tournamentName?: string;
+  registrationStatus?: 'CONFIRMED' | 'WAITING';
+  role?: string;
+  battingStyle?: string;
+  bowlingStyle?: string;
+  basePrice?: number;
+  avatarUrl?: string;
+}
+
+const splitCsvLine = (line: string): string[] => {
+  const cols: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cols.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur);
+  return cols.map((c) => c.trim());
+};
+
+/**
+ * Parses an exported players CSV file (or compatible spreadsheet CSV) into structured rows.
+ */
+export const parsePlayersCsvText = (csvText: string): ParsedCsvPlayerRow[] => {
+  const cleanText = csvText.replace(/^\uFEFF/, '').trim();
+  if (!cleanText) return [];
+
+  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return [];
+
+  const rawHeaders = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const findCol = (...candidates: string[]) =>
+    rawHeaders.findIndex((h) => candidates.some((c) => h === c || h.startsWith(c)));
+
+  const nameIdx = findCol('name', 'player name', 'full name');
+  if (nameIdx === -1) return [];
+
+  const ageIdx = findCol('age');
+  const contactIdx = findCol('contact number', 'whatsapp', 'phone', 'mobile');
+  const altIdx = findCol('alternate number', 'alternate', 'alt');
+  const villageIdx = findCol('village name', 'village', 'city');
+  const tournIdx = findCol('tournament');
+  const regStatusIdx = findCol('registration status');
+  const roleIdx = findCol('role', 'category');
+  const batIdx = findCol('batting style', 'batting');
+  const bowlIdx = findCol('bowling style', 'bowling');
+  const basePriceIdx = findCol('base price');
+  const avatarIdx = findCol('avatar', 'photo');
+
+  const rows: ParsedCsvPlayerRow[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = splitCsvLine(lines[i]);
+    const name = (cols[nameIdx] || '').trim();
+    if (!name) continue;
+
+    const rawReg = regStatusIdx >= 0 ? (cols[regStatusIdx] || '').toUpperCase() : '';
+    rows.push({
+      name,
+      age: ageIdx >= 0 && Number(cols[ageIdx]) > 0 ? Number(cols[ageIdx]) : undefined,
+      contactNumber: contactIdx >= 0 ? cols[contactIdx] || undefined : undefined,
+      alternateNumber: altIdx >= 0 ? cols[altIdx] || undefined : undefined,
+      villageName: villageIdx >= 0 ? cols[villageIdx] || undefined : undefined,
+      tournamentName: tournIdx >= 0 ? cols[tournIdx] || undefined : undefined,
+      registrationStatus: rawReg === 'WAITING' ? 'WAITING' : 'CONFIRMED',
+      role: roleIdx >= 0 ? cols[roleIdx] || undefined : undefined,
+      battingStyle: batIdx >= 0 ? cols[batIdx] || undefined : undefined,
+      bowlingStyle: bowlIdx >= 0 ? cols[bowlIdx] || undefined : undefined,
+      basePrice:
+        basePriceIdx >= 0 && Number(cols[basePriceIdx]) > 0
+          ? Number(cols[basePriceIdx])
+          : undefined,
+      avatarUrl: avatarIdx >= 0 ? cols[avatarIdx] || undefined : undefined,
+    });
+  }
+  return rows;
+};

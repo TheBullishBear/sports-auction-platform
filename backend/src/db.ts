@@ -232,34 +232,32 @@ export class DatabaseManager {
     return { ...updated };
   }
 
-  public addPlayer(data: {
-    name: string;
-    age?: number;
-    contactNumber?: string;
-    alternateNumber?: string;
-    email?: string;
-    city?: string;
-    villageName?: string;
-    tournamentId?: string;
-    tournamentName?: string;
-    registrationStatus?: 'CONFIRMED' | 'WAITING';
-    registeredAt?: number;
-    role: any;
-    country?: string;
-    isOverseas?: boolean;
-    basePrice: number;
-    avatarUrl?: string;
-    stats?: any;
-  }): Player {
-    let maxOrder = 0;
-    for (const existing of this.players.values()) {
-      if (existing.orderIndex > maxOrder) maxOrder = existing.orderIndex;
+  private buildPlayerRecord(
+    nextIndex: number,
+    data: {
+      name: string;
+      age?: number;
+      contactNumber?: string;
+      alternateNumber?: string;
+      email?: string;
+      city?: string;
+      villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
+      registrationStatus?: 'CONFIRMED' | 'WAITING';
+      registeredAt?: number;
+      role: any;
+      country?: string;
+      isOverseas?: boolean;
+      basePrice: number;
+      avatarUrl?: string;
+      stats?: any;
     }
-    const nextIndex = maxOrder + 1;
+  ): Player {
     const id = `player-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const resolvedVillage = data.villageName ? data.villageName.trim() : undefined;
     const resolvedCity = data.city ? data.city.trim() : resolvedVillage;
-    const newPlayer: Player = {
+    return {
       id,
       name: data.name.trim(),
       age: data.age ? Number(data.age) : undefined,
@@ -297,10 +295,71 @@ export class DatabaseManager {
         highlights: data.stats?.highlights || 'Official registered auction entrant',
       },
     };
+  }
 
-    this.players.set(id, newPlayer);
+  public addPlayer(data: {
+    name: string;
+    age?: number;
+    contactNumber?: string;
+    alternateNumber?: string;
+    email?: string;
+    city?: string;
+    villageName?: string;
+    tournamentId?: string;
+    tournamentName?: string;
+    registrationStatus?: 'CONFIRMED' | 'WAITING';
+    registeredAt?: number;
+    role: any;
+    country?: string;
+    isOverseas?: boolean;
+    basePrice: number;
+    avatarUrl?: string;
+    stats?: any;
+  }): Player {
+    let maxOrder = 0;
+    for (const existing of this.players.values()) {
+      if (existing.orderIndex > maxOrder) maxOrder = existing.orderIndex;
+    }
+    const newPlayer = this.buildPlayerRecord(maxOrder + 1, data);
+    this.players.set(newPlayer.id, newPlayer);
     this.persistSinglePlayer(newPlayer);
     return { ...newPlayer };
+  }
+
+  public addPlayersBatch(
+    items: Array<{
+      name: string;
+      age?: number;
+      contactNumber?: string;
+      alternateNumber?: string;
+      email?: string;
+      city?: string;
+      villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
+      registrationStatus?: 'CONFIRMED' | 'WAITING';
+      registeredAt?: number;
+      role: any;
+      country?: string;
+      isOverseas?: boolean;
+      basePrice: number;
+      avatarUrl?: string;
+      stats?: any;
+    }>
+  ): Player[] {
+    if (items.length === 0) return [];
+    let maxOrder = 0;
+    for (const existing of this.players.values()) {
+      if (existing.orderIndex > maxOrder) maxOrder = existing.orderIndex;
+    }
+    const created: Player[] = items.map((item, idx) => {
+      const player = this.buildPlayerRecord(maxOrder + 1 + idx, item);
+      this.players.set(player.id, player);
+      return player;
+    });
+    this.writePlayersJsonOnly();
+    this.pgStore.upsertPlayersBatch(created);
+    return created.map((p) => ({ ...p }));
   }
 
   public deletePlayer(id: string): { success: boolean; deletedPlayer: Player } {

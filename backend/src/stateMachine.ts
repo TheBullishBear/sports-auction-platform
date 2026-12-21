@@ -219,7 +219,6 @@ export class AuctionStateMachine {
       if (this.onBidAccepted) {
         this.onBidAccepted(ledgerEntry, snapshot);
       }
-      this.notifyStateChange();
 
       return { success: true, bid: ledgerEntry };
     });
@@ -495,32 +494,9 @@ export class AuctionStateMachine {
     name: string,
     contactNumber?: string
   ): Player | undefined {
-    const cleanPhone = String(contactNumber || '').replace(/\D/g, '').slice(-10);
-    if (cleanPhone.length !== 10) return undefined;
-
-    const norm = (val: string) =>
-      val.trim().toUpperCase().replace(/[^A-Z0-9\s]/g, '').replace(/\s+/g, ' ');
-    const incomingName = norm(name);
-    const incomingFirst = incomingName.split(' ')[0] || '';
-    const targetTour = (tournamentId || '').trim();
-
-    for (const existing of this.db.getAllPlayers()) {
-      const existingTour = (existing.tournamentId || '').trim();
-      if (existingTour !== targetTour) continue;
-
-      const existingPhone = String(existing.contactNumber || '').replace(/\D/g, '').slice(-10);
-      if (existingPhone !== cleanPhone) continue;
-
-      const existingName = norm(existing.name || '');
-      const existingFirst = existingName.split(' ')[0] || '';
-      if (
-        existingName === incomingName ||
-        (incomingFirst.length >= 3 && existingFirst === incomingFirst)
-      ) {
-        return existing;
-      }
-    }
-    return undefined;
+    return this.db
+      .getAllPlayers()
+      .find((existing) => this.isSameRegistrant(existing, tournamentId, name, contactNumber));
   }
 
   // Action 9: Auctioneer registers a new player into the auction
@@ -614,6 +590,225 @@ export class AuctionStateMachine {
           : `${player.name} added to Confirmed List as Lot #${player.orderIndex}!`,
       player: this.toLightweightPlayer(player),
       waitlistPosition,
+    };
+  }
+
+  private isSameRegistrant(
+    existing: Pick<Player, 'tournamentId' | 'name' | 'contactNumber'>,
+    tournamentId: string | undefined,
+    name: string,
+    contactNumber?: string
+  ): boolean {
+    const targetTour = (tournamentId || '').trim();
+    const existingTour = (existing.tournamentId || '').trim();
+    if (existingTour !== targetTour) return false;
+
+    const cleanPhone = String(contactNumber || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length !== 10) return false;
+    const existingPhone = String(existing.contactNumber || '').replace(/\D/g, '').slice(-10);
+    if (existingPhone !== cleanPhone) return false;
+
+    const norm = (val: string) =>
+      val.trim().toUpperCase().replace(/[^A-Z0-9\s]/g, '').replace(/\s+/g, ' ');
+    const incomingName = norm(name);
+    const incomingFirst = incomingName.split(' ')[0] || '';
+    const existingName = norm(existing.name || '');
+    const existingFirst = existingName.split(' ')[0] || '';
+    return (
+      existingName === incomingName ||
+      (incomingFirst.length >= 3 && existingFirst === incomingFirst)
+    );
+  }
+
+  public importPlayersBatch(
+    rows: Array<{
+      name: string;
+      age?: number;
+      contactNumber?: string;
+      alternateNumber?: string;
+      villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
+      role?: any;
+      battingStyle?: string;
+      bowlingStyle?: string;
+      basePrice?: number;
+      avatarUrl?: string;
+      registrationStatus?: 'CONFIRMED' | 'WAITING';
+    }>
+  ): {
+    success: boolean;
+    importedCount: number;
+    skippedCount: number;
+    failedCount: number;
+    skippedNames: string[];
+    message: string;
+  } {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return {
+        success: false,
+        importedCount: 0,
+        skippedCount: 0,
+        failedCount: 0,
+        skippedNames: [],
+        message: 'No player rows found in CSV file.',
+      };
+    }
+
+    const session = this.db.getSession();
+    const tournaments = this.cricketDb.getAllTournaments();
+    const normalizeLabel = (s?: string) => (s || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    const validRoles = new Set(['Batter', 'Bowler', 'All-Rounder', 'Wicketkeeper']);
+    const existingPlayers = this.db.getAllPlayers();
+
+    // Track bucket counts dynamically across existing players + accepted rows in this batch
+    const countsByTournament = new Map<string, { confirmed: number; waiting: number }>();
+    const getBucketCounts = (tid: string) => {
+      if (!countsByTournament.has(tid)) {
+        const b = this.db.getTournamentRegistrationBuckets(tid);
+        countsByTournament.set(tid, { confirmed: b.confirmed.length, waiting: b.waiting.length });
+      }
+      return countsByTournament.get(tid)!;
+    };
+
+    const acceptedQueue: Array<{
+      name: string;
+      age?: number;
+      contactNumber?: string;
+      alternateNumber?: string;
+      city?: string;
+      villageName?: string;
+      tournamentId?: string;
+      tournamentName?: string;
+      registrationStatus: 'CONFIRMED' | 'WAITING';
+      registeredAt: number;
+      role: any;
+      country: string;
+      isOverseas: boolean;
+      basePrice: number;
+      avatarUrl?: string;
+      stats: any;
+    }> = [];
+    const skippedNames: string[] = [];
+    let failedCount = 0;
+
+    for (const row of rows) {
+      const cleanName = (row.name || '').trim().toUpperCase();
+      if (!cleanName) {
+        failedCount++;
+        continue;
+      }
+
+      const rawTournId = (row.tournamentId || '').trim();
+      const rawTournName = normalizeLabel(row.tournamentName);
+      const matchedTournament =
+        (rawTournId ? this.cricketDb.getTournament(rawTournId) : undefined) ||
+        tournaments.find((t) => normalizeLabel(t.name) === rawTournName) ||
+        (tournaments.length === 1 ? tournaments[0] : undefined);
+
+      const resolvedTournamentId = matchedTournament?.id || rawTournId || undefined;
+      const resolvedTournamentName =
+        matchedTournament?.name || (row.tournamentName ? row.tournamentName.trim() : undefined);
+
+      const cleanPhone = String(row.contactNumber || '').replace(/\D/g, '').slice(-10);
+      const isDuplicate =
+        (cleanPhone.length === 10 &&
+          existingPlayers.some((ex) =>
+            this.isSameRegistrant(ex, resolvedTournamentId, cleanName, cleanPhone)
+          )) ||
+        (cleanPhone.length === 10 &&
+          acceptedQueue.some((ac) =>
+            this.isSameRegistrant(ac, resolvedTournamentId, cleanName, cleanPhone)
+          ));
+
+      if (isDuplicate) {
+        skippedNames.push(cleanName);
+        continue;
+      }
+
+      let resolvedRegStatus: 'CONFIRMED' | 'WAITING' =
+        row.registrationStatus === 'WAITING' ? 'WAITING' : 'CONFIRMED';
+
+      if (matchedTournament) {
+        const counts = getBucketCounts(matchedTournament.id);
+        const maxPlayers = Number(matchedTournament.maxPlayers) > 0 ? Number(matchedTournament.maxPlayers) : null;
+        const lockInCount = Number(matchedTournament.lockInCount) > 0 ? Number(matchedTournament.lockInCount) : null;
+        const confirmedCap = lockInCount ?? maxPlayers;
+        const waitingLimit =
+          Number(matchedTournament.waitingListLimit) > 0 ? Number(matchedTournament.waitingListLimit) : null;
+
+        if (confirmedCap !== null && counts.confirmed >= confirmedCap) {
+          if (waitingLimit !== null && counts.waiting >= waitingLimit) {
+            failedCount++;
+            continue;
+          }
+          resolvedRegStatus = 'WAITING';
+          counts.waiting++;
+        } else if (resolvedRegStatus === 'WAITING') {
+          if (waitingLimit !== null && counts.waiting >= waitingLimit) {
+            failedCount++;
+            continue;
+          }
+          counts.waiting++;
+        } else {
+          resolvedRegStatus = 'CONFIRMED';
+          counts.confirmed++;
+        }
+      }
+
+      const role = validRoles.has(row.role) ? row.role : 'All-Rounder';
+      const bat = (row.battingStyle || '').trim() || 'Right handed';
+      const bowl = (row.bowlingStyle || '').trim() || 'Right handed';
+      const cleanAlt = String(row.alternateNumber || '').replace(/\D/g, '').slice(-10);
+      const village = (row.villageName || '').trim() || undefined;
+      const basePrice =
+        row.basePrice && Number(row.basePrice) > 0 ? Number(row.basePrice) : session.minBasePrice || 2000000;
+
+      acceptedQueue.push({
+        name: cleanName,
+        age: row.age && Number(row.age) > 0 ? Number(row.age) : undefined,
+        contactNumber: cleanPhone || (row.contactNumber ? row.contactNumber.trim() : undefined),
+        alternateNumber: cleanAlt || undefined,
+        villageName: village,
+        city: village,
+        tournamentId: resolvedTournamentId,
+        tournamentName: resolvedTournamentName,
+        registrationStatus: resolvedRegStatus,
+        registeredAt: Date.now(),
+        role,
+        country: 'India',
+        isOverseas: false,
+        basePrice,
+        avatarUrl: row.avatarUrl?.trim() || undefined,
+        stats: {
+          matches: 0,
+          battingStyle: bat,
+          bowlingStyle: bowl,
+          highlights: `${role} • ${bat} • ${bowl}`,
+        },
+      });
+    }
+
+    const created = this.db.addPlayersBatch(acceptedQueue);
+    if (created.length > 0) {
+      this.notifyStateChange();
+    }
+
+    const parts: string[] = [`Imported ${created.length} new player${created.length === 1 ? '' : 's'}`];
+    if (skippedNames.length > 0) {
+      parts.push(`skipped ${skippedNames.length} duplicate${skippedNames.length === 1 ? '' : 's'}`);
+    }
+    if (failedCount > 0) {
+      parts.push(`${failedCount} skipped (invalid/full)`);
+    }
+
+    return {
+      success: true,
+      importedCount: created.length,
+      skippedCount: skippedNames.length,
+      failedCount,
+      skippedNames,
+      message: `${parts.join(', ')}.`,
     };
   }
 

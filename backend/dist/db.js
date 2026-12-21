@@ -209,17 +209,11 @@ class DatabaseManager {
         this.persistSinglePlayer(updated);
         return { ...updated };
     }
-    addPlayer(data) {
-        let maxOrder = 0;
-        for (const existing of this.players.values()) {
-            if (existing.orderIndex > maxOrder)
-                maxOrder = existing.orderIndex;
-        }
-        const nextIndex = maxOrder + 1;
+    buildPlayerRecord(nextIndex, data) {
         const id = `player-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         const resolvedVillage = data.villageName ? data.villageName.trim() : undefined;
         const resolvedCity = data.city ? data.city.trim() : resolvedVillage;
-        const newPlayer = {
+        return {
             id,
             name: data.name.trim(),
             age: data.age ? Number(data.age) : undefined,
@@ -256,9 +250,34 @@ class DatabaseManager {
                 highlights: data.stats?.highlights || 'Official registered auction entrant',
             },
         };
-        this.players.set(id, newPlayer);
+    }
+    addPlayer(data) {
+        let maxOrder = 0;
+        for (const existing of this.players.values()) {
+            if (existing.orderIndex > maxOrder)
+                maxOrder = existing.orderIndex;
+        }
+        const newPlayer = this.buildPlayerRecord(maxOrder + 1, data);
+        this.players.set(newPlayer.id, newPlayer);
         this.persistSinglePlayer(newPlayer);
         return { ...newPlayer };
+    }
+    addPlayersBatch(items) {
+        if (items.length === 0)
+            return [];
+        let maxOrder = 0;
+        for (const existing of this.players.values()) {
+            if (existing.orderIndex > maxOrder)
+                maxOrder = existing.orderIndex;
+        }
+        const created = items.map((item, idx) => {
+            const player = this.buildPlayerRecord(maxOrder + 1 + idx, item);
+            this.players.set(player.id, player);
+            return player;
+        });
+        this.writePlayersJsonOnly();
+        this.pgStore.upsertPlayersBatch(created);
+        return created.map((p) => ({ ...p }));
     }
     deletePlayer(id) {
         const p = this.players.get(id);
