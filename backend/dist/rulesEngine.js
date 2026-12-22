@@ -2,13 +2,25 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BidRulesEngine = void 0;
 class BidRulesEngine {
-    // IPL-style dynamic increment slabs based on current bid level
+    // Dynamic increment slabs based on current bid & base price level
     static calculateIncrement(currentBid, basePrice) {
         if (currentBid === 0) {
             return basePrice; // Opening bid is the base price
         }
-        if (currentBid < 10000000) {
-            // Under 1 Cr: +10 Lakhs
+        if (currentBid < 100000) {
+            // Under 1 Lakh: +10,000
+            return 10000;
+        }
+        else if (currentBid < 500000) {
+            // 1 Lakh to 5 Lakh: +50,000
+            return 50000;
+        }
+        else if (currentBid < 1000000) {
+            // 5 Lakh to 10 Lakh: +1 Lakh
+            return 100000;
+        }
+        else if (currentBid < 10000000) {
+            // 10 Lakh to 1 Cr: +10 Lakhs
             return 1000000;
         }
         else if (currentBid < 50000000) {
@@ -45,10 +57,13 @@ class BidRulesEngine {
     }
     // Calculate required reserve and maximum allowable bid for a franchise
     static calculatePurseReserve(team, session) {
-        const targetSlots = session.totalPlayersPerTeam || team.maxSlots || team.minSlots || 11;
+        const teamConfig = team.tournamentId && session.tournamentConfigs?.[team.tournamentId]
+            ? session.tournamentConfigs[team.tournamentId]
+            : undefined;
+        const targetSlots = teamConfig?.totalPlayersPerTeam || session.totalPlayersPerTeam || team.maxSlots || team.minSlots || 11;
         // Slots remaining to be acquired after winning the current player lot
         const remainingSlotsNeeded = Math.max(0, targetSlots - team.currentSlots - 1);
-        const basePriceReserve = session.minBasePrice || 20000000;
+        const basePriceReserve = teamConfig?.minBasePrice || session.minBasePrice || 20000000;
         const requiredReserve = remainingSlotsNeeded * basePriceReserve;
         const maxAffordableBid = Math.max(0, team.remainingPurse - requiredReserve);
         return {
@@ -76,6 +91,13 @@ class BidRulesEngine {
                 valid: false,
                 errorCode: 'PLAYER_NOT_ON_BLOCK',
                 reason: `Player ${player.name} is not currently on the auction block`,
+            };
+        }
+        if (player.tournamentId && team.tournamentId && player.tournamentId !== team.tournamentId) {
+            return {
+                valid: false,
+                errorCode: 'PLAYER_NOT_ON_BLOCK',
+                reason: `${team.name} (${team.code}) belongs to a different tournament and cannot bid on ${player.name}.`,
             };
         }
         // 2. Self-Bid Constraint

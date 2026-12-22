@@ -75,6 +75,7 @@ export const AdminConsole: React.FC = () => {
     requeuePlayer,
     resetAuctionSalesOnly,
     clearAllPlayers,
+    setActiveTournament,
     setCommonMinBasePrice,
     setMaxPursePerTeam,
     setTotalPlayersPerTeam,
@@ -158,6 +159,7 @@ export const AdminConsole: React.FC = () => {
   const [viewingTeamId, setViewingTeamId] = useState<string | null>(null);
   const csvImportInputRef = useRef<HTMLInputElement>(null);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
+  const hasSyncedTournamentFilterRef = useRef<boolean>(false);
 
   // Per-Tournament Limits Modal State
   const [isTournamentLimitsModalOpen, setIsTournamentLimitsModalOpen] = useState<boolean>(false);
@@ -179,6 +181,14 @@ export const AdminConsole: React.FC = () => {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const activeId = snapshot?.session.activeTournamentId;
+    if (activeId && !hasSyncedTournamentFilterRef.current) {
+      hasSyncedTournamentFilterRef.current = true;
+      setPlayerTournamentFilter(activeId);
+    }
+  }, [snapshot?.session.activeTournamentId]);
 
   const handleCopyRegistrationLink = () => {
     const url = typeof window !== 'undefined' ? `${window.location.origin}/#register` : 'http://localhost:4000/#register';
@@ -339,9 +349,30 @@ export const AdminConsole: React.FC = () => {
   const { session, currentPlayer, currentHighBid, nextMinimumBid, nextIncrement, bidHistory, playersQueue, teams } = snapshot;
   const highBidderTeam = teams.find((t) => t.id === currentPlayer?.currentHighBidderId) || null;
 
+  const activeAuctionTournamentId =
+    session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
+  const activeAuctionTournament =
+    tournaments.find((t) => t.id === activeAuctionTournamentId) || null;
+  const activeConfig = session.tournamentConfigs?.[activeAuctionTournamentId];
+  const activeMinBasePrice = activeConfig?.minBasePrice ?? session.minBasePrice ?? 20000000;
+  const activeMaxPurse = activeConfig?.maxPursePerTeam ?? session.maxPursePerTeam ?? 1000000000;
+  const activeTotalPlayers = activeConfig?.totalPlayersPerTeam ?? session.totalPlayersPerTeam ?? 11;
+  const activeTournamentTeams = teams.filter(
+    (t) => !t.tournamentId || t.tournamentId === activeAuctionTournamentId
+  );
+  const activeTournamentPlayers = playersQueue.filter(
+    (p) => p.tournamentId === activeAuctionTournamentId
+  );
+
   const showFeedback = (msg: string) => {
     setActionFeedback(msg);
     setTimeout(() => setActionFeedback(null), 3500);
+  };
+
+  const handleSwitchAuctionTournament = async (tournamentId: string) => {
+    const res = await setActiveTournament(tournamentId);
+    setPlayerTournamentFilter(tournamentId);
+    showFeedback(res.message);
   };
 
   const handleSelectPlayer = async (playerId: string) => {
@@ -417,8 +448,8 @@ export const AdminConsole: React.FC = () => {
   };
 
   const handleDeleteTeam = async (teamId: string, teamName: string) => {
-    if (teams.length <= 1) {
-      alert('Cannot delete the only remaining franchise team. At least 1 team must exist.');
+    if (activeTournamentTeams.length <= 1) {
+      alert('Cannot delete the only remaining franchise team in this tournament. At least 1 team must exist.');
       return;
     }
     if (
@@ -454,6 +485,7 @@ export const AdminConsole: React.FC = () => {
       primaryColor: newTeamColor,
       totalPurse: Number(newTeamPurse) || undefined,
       maxSlots: Number(newTeamSlots) || undefined,
+      tournamentId: activeAuctionTournamentId,
     };
 
     const res = await addNewTeam(payload);
@@ -482,8 +514,8 @@ export const AdminConsole: React.FC = () => {
     setNewTeamCode('');
     setNewTeamLogo('');
     setNewTeamColor('#0284c7');
-    setNewTeamPurse(snapshot?.session.maxPursePerTeam || 1000000000);
-    setNewTeamSlots(snapshot?.session.totalPlayersPerTeam || 11);
+    setNewTeamPurse(activeMaxPurse);
+    setNewTeamSlots(activeTotalPlayers);
   };
 
   const openEditPlayerModal = (p: Player) => {
@@ -577,12 +609,13 @@ export const AdminConsole: React.FC = () => {
   };
 
   const handleResetSalesOnly = async () => {
+    const tLabel = activeAuctionTournament ? formatTournamentName(activeAuctionTournament.name) : 'this tournament';
     if (
       window.confirm(
-        'Clear ALL dummy/test auction sales (SOLD / UNSOLD / ON BLOCK) and refund all team budgets back to 0? All your real players, photos, and team names will stay 100% safe.'
+        `Clear dummy/test auction sales (SOLD / UNSOLD / ON BLOCK) for ${tLabel} and refund its team budgets back to 0? All players, photos, team names, and the other tournament stay 100% safe.`
       )
     ) {
-      const res = await resetAuctionSalesOnly();
+      const res = await resetAuctionSalesOnly(activeAuctionTournamentId);
       if (res.success) {
         showFeedback(res.message);
       } else {
@@ -667,9 +700,9 @@ export const AdminConsole: React.FC = () => {
   const resetNewPlayerForm = () => {
     setNewPlayerName('');
     setNewPlayerRole('Batter');
-    setNewPlayerBasePrice(snapshot?.session.minBasePrice || 20000000);
+    setNewPlayerBasePrice(activeMinBasePrice);
     setNewPlayerAvatarUrl('');
-    setNewPlayerTournamentId(playerTournamentFilter !== 'ALL' ? playerTournamentFilter : (tournaments[0]?.id || ''));
+    setNewPlayerTournamentId(playerTournamentFilter !== 'ALL' ? playerTournamentFilter : activeAuctionTournamentId);
     setNewPlayerVillageName('');
     setNewPlayerContactNumber('');
     setNewPlayerPlacement('CONFIRMED');
@@ -678,7 +711,7 @@ export const AdminConsole: React.FC = () => {
 
   const handleApplyCommonBasePrice = async (amount: number, applyToAll: boolean = true) => {
     setIsApplyingBasePrice(true);
-    const res = await setCommonMinBasePrice(amount, applyToAll);
+    const res = await setCommonMinBasePrice(amount, applyToAll, activeAuctionTournamentId);
     setIsApplyingBasePrice(false);
     showFeedback(res.message);
     setIsMinPriceModalOpen(false);
@@ -686,7 +719,7 @@ export const AdminConsole: React.FC = () => {
 
   const handleApplyMaxPurse = async (amount: number, applyToAll: boolean = true) => {
     setIsApplyingPurse(true);
-    const res = await setMaxPursePerTeam(amount, applyToAll);
+    const res = await setMaxPursePerTeam(amount, applyToAll, activeAuctionTournamentId);
     setIsApplyingPurse(false);
     showFeedback(res.message);
     setIsMaxPurseModalOpen(false);
@@ -694,7 +727,7 @@ export const AdminConsole: React.FC = () => {
 
   const handleApplyTotalPlayers = async (slots: number, applyToAll: boolean = true) => {
     setIsApplyingTotalPlayers(true);
-    const res = await setTotalPlayersPerTeam(slots, applyToAll);
+    const res = await setTotalPlayersPerTeam(slots, applyToAll, activeAuctionTournamentId);
     setIsApplyingTotalPlayers(false);
     showFeedback(res.message);
     setIsTotalPlayersModalOpen(false);
@@ -891,48 +924,48 @@ export const AdminConsole: React.FC = () => {
           {/* Common Minimum Base Price Config Button */}
           <button
             onClick={() => {
-              setCommonBasePriceInput(snapshot.session.minBasePrice || 20000000);
+              setCommonBasePriceInput(activeMinBasePrice);
               setIsMinPriceModalOpen(true);
             }}
             className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 hover:text-white text-xs font-bold transition-all shadow-sm"
-            title="Set Common Minimum Base Price for All Players"
+            title="Set Common Minimum Base Price for Active Tournament Players"
           >
             <Tag className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden sm:inline">Min Base:</span>
             <span className="font-mono font-black text-white">
-              {formatCurrency(snapshot.session.minBasePrice || 20000000)}
+              {formatCurrency(activeMinBasePrice)}
             </span>
           </button>
 
           {/* Maximum Purse Balance Config Button */}
           <button
             onClick={() => {
-              setMaxPurseInput(snapshot.session.maxPursePerTeam || 1000000000);
+              setMaxPurseInput(activeMaxPurse);
               setIsMaxPurseModalOpen(true);
             }}
             className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-bold transition-all shadow-sm"
-            title="Set Maximum Purse Balance Per Team"
+            title="Set Maximum Purse Balance Per Team for Active Tournament"
           >
             <Wallet className="w-3.5 h-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Max Purse:</span>
             <span className="font-mono font-black text-white">
-              {formatCurrency(snapshot.session.maxPursePerTeam || 1000000000)}
+              {formatCurrency(activeMaxPurse)}
             </span>
           </button>
 
           {/* Total Players per Team Config Button */}
           <button
             onClick={() => {
-              setTotalPlayersInput(snapshot.session.totalPlayersPerTeam || 11);
+              setTotalPlayersInput(activeTotalPlayers);
               setIsTotalPlayersModalOpen(true);
             }}
             className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 hover:text-white text-xs font-bold transition-all shadow-sm"
-            title="Set Total Players / Squad Limit Per Team"
+            title="Set Total Players / Squad Limit Per Team for Active Tournament"
           >
             <Users className="w-3.5 h-3.5 text-sky-400" />
             <span className="hidden sm:inline">Squad Cap:</span>
             <span className="font-mono font-black text-white">
-              {snapshot.session.totalPlayersPerTeam || 11}P
+              {activeTotalPlayers}P
             </span>
           </button>
 
@@ -994,11 +1027,11 @@ export const AdminConsole: React.FC = () => {
           </button>
 
           {/* Safe Reset Sales Only (Keeps All Real Players & Teams) */}
-          {playersQueue.some((p) => p.status !== 'UPCOMING') && (
+          {activeTournamentPlayers.some((p) => p.status !== 'UPCOMING') && (
             <button
               type="button"
               onClick={handleResetSalesOnly}
-              title="Clear dummy SOLD/UNSOLD auction outcomes and refund team purses without deleting any players or teams"
+              title="Clear dummy SOLD/UNSOLD auction outcomes and refund team purses for the active tournament only"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/40 text-amber-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -1018,6 +1051,58 @@ export const AdminConsole: React.FC = () => {
         </div>
       </div>
 
+      {/* Tournament Auction Switcher Bar (Independent Male / Female Auctions) */}
+      {tournaments.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-lg">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <Trophy className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-xs font-display font-black uppercase tracking-wider text-white">
+                Active Auction Tournament
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Separate rules, franchises &amp; rosters for each division
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {tournaments.map((t) => {
+              const isSelected = t.id === activeAuctionTournamentId;
+              const tTeamsCount = teams.filter((tm) => tm.tournamentId === t.id).length;
+              const tPlayersCount = playersQueue.filter((p) => p.tournamentId === t.id).length;
+              const isFemale = t.id.toLowerCase().includes('female') || t.name.toLowerCase().includes('female');
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleSwitchAuctionTournament(t.id)}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-display font-black transition-all cursor-pointer ${
+                    isSelected
+                      ? isFemale
+                        ? 'bg-pink-500/20 border-pink-400 text-pink-200 shadow-md shadow-pink-500/15'
+                        : 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-md shadow-amber-500/15'
+                      : 'bg-slate-800/70 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      isSelected ? (isFemale ? 'bg-pink-400' : 'bg-amber-400') : 'bg-slate-600'
+                    }`}
+                  />
+                  <span>{formatTournamentName(t.name)}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-950/60 text-[10px] font-mono text-slate-300">
+                    {tTeamsCount}T • {tPlayersCount}P
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Tournament Control Banners: Minimum Base Price, Maximum Purse & Total Players per Team */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Banner 1: Tournament Common Minimum Base Price */}
@@ -1032,14 +1117,14 @@ export const AdminConsole: React.FC = () => {
                   Minimum Base Price
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono font-black">
-                  {formatCurrency(snapshot.session.minBasePrice || 20000000)}
+                  {formatCurrency(activeMinBasePrice)}
                 </span>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
                   Floor
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Unified reserve floor across all players in the pool.
+                Reserve floor for {activeAuctionTournament ? formatTournamentName(activeAuctionTournament.name) : 'active tournament'}.
               </p>
             </div>
           </div>
@@ -1053,7 +1138,7 @@ export const AdminConsole: React.FC = () => {
                 { label: '₹1.5 Cr', val: 15000000 },
                 { label: '₹2.0 Cr', val: 20000000 },
               ].map((p) => {
-                const isActive = (snapshot.session.minBasePrice || 20000000) === p.val;
+                const isActive = activeMinBasePrice === p.val;
                 return (
                   <button
                     key={p.val}
@@ -1065,7 +1150,7 @@ export const AdminConsole: React.FC = () => {
                         ? 'bg-amber-400 text-slate-950 font-black shadow-sm'
                         : 'text-slate-400 hover:text-white hover:bg-slate-700/80'
                     }`}
-                    title={`Set Common Base Price to ${p.label} & apply to all players`}
+                    title={`Set Common Base Price to ${p.label} for this tournament`}
                   >
                     {p.label}
                   </button>
@@ -1076,7 +1161,7 @@ export const AdminConsole: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setCommonBasePriceInput(snapshot.session.minBasePrice || 20000000);
+                setCommonBasePriceInput(activeMinBasePrice);
                 setIsMinPriceModalOpen(true);
               }}
               className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold transition-colors flex items-center gap-1 shadow-sm"
@@ -1099,14 +1184,14 @@ export const AdminConsole: React.FC = () => {
                   Max Purse Balance
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-mono font-black">
-                  {formatCurrency(snapshot.session.maxPursePerTeam || 1000000000)}
+                  {formatCurrency(activeMaxPurse)}
                 </span>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
                   Per Team Cap
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Maximum purse limit per franchise. Preserves spent funds.
+                Max purse per team in {activeAuctionTournament ? formatTournamentName(activeAuctionTournament.name) : 'active tournament'}.
               </p>
             </div>
           </div>
@@ -1120,7 +1205,7 @@ export const AdminConsole: React.FC = () => {
                 { label: '₹110 Cr', val: 1100000000 },
                 { label: '₹120 Cr', val: 1200000000 },
               ].map((p) => {
-                const isActive = (snapshot.session.maxPursePerTeam || 1000000000) === p.val;
+                const isActive = activeMaxPurse === p.val;
                 return (
                   <button
                     key={p.val}
@@ -1132,7 +1217,7 @@ export const AdminConsole: React.FC = () => {
                         ? 'bg-emerald-400 text-slate-950 font-black shadow-sm'
                         : 'text-slate-400 hover:text-white hover:bg-slate-700/80'
                     }`}
-                    title={`Set Max Purse to ${p.label} & apply to all teams`}
+                    title={`Set Max Purse to ${p.label} for teams in this tournament`}
                   >
                     {p.label}
                   </button>
@@ -1143,7 +1228,7 @@ export const AdminConsole: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setMaxPurseInput(snapshot.session.maxPursePerTeam || 1000000000);
+                setMaxPurseInput(activeMaxPurse);
                 setIsMaxPurseModalOpen(true);
               }}
               className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 text-xs font-bold transition-colors flex items-center gap-1 shadow-sm"
@@ -1166,14 +1251,14 @@ export const AdminConsole: React.FC = () => {
                   Total Squad Slots
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 text-xs font-mono font-black">
-                  {snapshot.session.totalPlayersPerTeam || 11} Players
+                  {activeTotalPlayers} Players
                 </span>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
                   Roster Cap
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Maximum roster size per franchise. Limits active signings.
+                Max roster size for {activeAuctionTournament ? formatTournamentName(activeAuctionTournament.name) : 'active tournament'}.
               </p>
             </div>
           </div>
@@ -1187,7 +1272,7 @@ export const AdminConsole: React.FC = () => {
                 { label: '20', val: 20 },
                 { label: '25', val: 25 },
               ].map((p) => {
-                const isActive = (snapshot.session.totalPlayersPerTeam || 11) === p.val;
+                const isActive = activeTotalPlayers === p.val;
                 return (
                   <button
                     key={p.val}
@@ -1199,7 +1284,7 @@ export const AdminConsole: React.FC = () => {
                         ? 'bg-sky-400 text-slate-950 font-black shadow-sm'
                         : 'text-slate-400 hover:text-white hover:bg-slate-700/80'
                     }`}
-                    title={`Set Total Players to ${p.label} & apply to all teams`}
+                    title={`Set Total Players to ${p.label} for teams in this tournament`}
                   >
                     {p.label}P
                   </button>
@@ -1210,7 +1295,7 @@ export const AdminConsole: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setTotalPlayersInput(snapshot.session.totalPlayersPerTeam || 11);
+                setTotalPlayersInput(activeTotalPlayers);
                 setIsTotalPlayersModalOpen(true);
               }}
               className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-bold transition-colors flex items-center gap-1 shadow-sm"
@@ -1295,7 +1380,7 @@ export const AdminConsole: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {teams.map((team) => {
+                {activeTournamentTeams.map((team) => {
                   const {
                     isLeading,
                     canAfford,
@@ -2196,11 +2281,29 @@ export const AdminConsole: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-display font-black text-lg text-white">
-                    Edit Franchises & Team Names
+                    Edit Franchises — {activeAuctionTournament ? formatTournamentName(activeAuctionTournament.name) : 'Tournament'}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Update franchise names and abbreviations across the entire platform
+                    Update franchise names, logos, purses &amp; slots for this tournament ({activeTournamentTeams.length} teams)
                   </p>
+                  {tournaments.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                      {tournaments.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => handleSwitchAuctionTournament(t.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                            t.id === activeAuctionTournamentId
+                              ? 'bg-blue-500/20 border-blue-400 text-blue-200'
+                              : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {formatTournamentName(t.name)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2214,7 +2317,7 @@ export const AdminConsole: React.FC = () => {
 
             {/* Teams List */}
             <div className="overflow-y-auto py-4 space-y-3 flex-1 pr-1">
-              {teams.map((t, idx) => {
+              {activeTournamentTeams.map((t, idx) => {
                 const currentName = teamsState[t.id]?.name ?? t.name;
                 const currentCode = teamsState[t.id]?.code ?? t.code;
                 const currentLogo = teamsState[t.id]?.logo ?? t.logo;
@@ -2436,8 +2539,8 @@ export const AdminConsole: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setNewTeamPurse(snapshot?.session.maxPursePerTeam || 1000000000);
-                  setNewTeamSlots(snapshot?.session.totalPlayersPerTeam || 11);
+                  setNewTeamPurse(activeMaxPurse);
+                  setNewTeamSlots(activeTotalPlayers);
                   setIsAddingTeam(true);
                 }}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-display font-black uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/25 active:scale-95 cursor-pointer"
@@ -3015,7 +3118,7 @@ export const AdminConsole: React.FC = () => {
                       Base Reserve Price (INR) *
                     </label>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold">
-                      Floor: {formatCurrency(snapshot.session.minBasePrice || 20000000)}
+                      Floor: {formatCurrency(activeMinBasePrice)}
                     </span>
                   </div>
                   <span className="font-display font-extrabold text-xs text-amber-400">
@@ -3036,11 +3139,11 @@ export const AdminConsole: React.FC = () => {
                   <span className="text-[10px] text-slate-500 font-semibold mr-1">Quick Select:</span>
                   <button
                     type="button"
-                    onClick={() => setNewPlayerBasePrice(snapshot.session.minBasePrice || 20000000)}
+                    onClick={() => setNewPlayerBasePrice(activeMinBasePrice)}
                     className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/40 transition-all mr-1"
                     title="Reset to Tournament Common Minimum Floor"
                   >
-                    Use Floor ({formatCurrency(snapshot.session.minBasePrice || 20000000)})
+                    Use Floor ({formatCurrency(activeMinBasePrice)})
                   </button>
                   {[
                     { label: '₹20 L', val: 2000000 },
@@ -3159,7 +3262,7 @@ export const AdminConsole: React.FC = () => {
                     Current Tournament Floor
                   </span>
                   <span className="font-display font-black text-sm text-slate-200">
-                    {formatCurrency(snapshot.session.minBasePrice || 20000000)}
+                    {formatCurrency(activeMinBasePrice)}
                   </span>
                 </div>
                 <div className="text-right">
@@ -3307,7 +3410,7 @@ export const AdminConsole: React.FC = () => {
                     Current Team Max Purse
                   </span>
                   <span className="font-display font-black text-sm text-slate-200">
-                    {formatCurrency(snapshot.session.maxPursePerTeam || 1000000000)}
+                    {formatCurrency(activeMaxPurse)}
                   </span>
                 </div>
                 <div className="text-right">
@@ -3455,7 +3558,7 @@ export const AdminConsole: React.FC = () => {
                     Current Squad Limit
                   </span>
                   <span className="font-display font-black text-sm text-slate-200">
-                    {snapshot.session.totalPlayersPerTeam || 11} Players
+                    {activeTotalPlayers} Players
                   </span>
                 </div>
                 <div className="text-right">

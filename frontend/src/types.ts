@@ -53,6 +53,7 @@ export interface Player {
 
 export interface Team {
   id: string;
+  tournamentId?: string;
   name: string;
   code: string;
   logo: string;
@@ -82,6 +83,12 @@ export interface BidLedgerEntry {
   serverLatencyMs?: number;
 }
 
+export interface TournamentAuctionConfig {
+  minBasePrice: number;
+  maxPursePerTeam: number;
+  totalPlayersPerTeam: number;
+}
+
 export interface AuctionSession {
   id: string;
   status: AuctionStatus;
@@ -94,6 +101,8 @@ export interface AuctionSession {
   minBasePrice: number; // Common tournament minimum base price for players
   maxPursePerTeam: number; // Maximum purse balance per team
   totalPlayersPerTeam: number; // Total players / squad slots per team
+  activeTournamentId?: string; // Currently active auction tournament (Male / Female)
+  tournamentConfigs?: Record<string, TournamentAuctionConfig>; // Independent rules per tournament
   isRegistrationOpen?: boolean; // Controls whether public player registration is open
 }
 

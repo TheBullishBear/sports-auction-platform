@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Tv,
   TrendingUp,
@@ -14,15 +14,25 @@ import {
   Users,
   CheckCircle2,
   XCircle,
+  Trophy,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
+import { useCricket } from '../context/CricketContext';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
+import { formatTournamentName } from '../utils/tournamentUtils';
 
 export const PublicLiveTracker: React.FC = () => {
   const { snapshot, formatCurrency, hammerNotification } = useAuction();
+  const { tournaments } = useCricket();
   const [playerSearch, setPlayerSearch] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+
+  useEffect(() => {
+    const activeId = snapshot?.session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
+    setSelectedTournamentId(activeId);
+  }, [snapshot?.session.activeTournamentId, tournaments]);
 
   if (!snapshot) {
     return (
@@ -37,6 +47,17 @@ export const PublicLiveTracker: React.FC = () => {
 
   const { session, currentPlayer, teams, bidHistory, recentSales, playersQueue } = snapshot;
   const highBidderTeam = teams.find((t) => t.id === currentPlayer?.currentHighBidderId) || null;
+  const effectiveTournamentId =
+    selectedTournamentId || session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
+  const displayedTeams = teams.filter(
+    (t) => !t.tournamentId || t.tournamentId === effectiveTournamentId
+  );
+  const displayedRecentSales = recentSales.filter(
+    (sale) => !sale.player.tournamentId || sale.player.tournamentId === effectiveTournamentId
+  );
+  const displayedPlayers = playersQueue.filter(
+    (p) => !p.tournamentId || p.tournamentId === effectiveTournamentId
+  );
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 lg:px-8 py-6">
@@ -61,13 +82,38 @@ export const PublicLiveTracker: React.FC = () => {
           </div>
         </div>
 
-        {/* Live Hammer Strike Overlay Toast if active */}
-        {hammerNotification && (
-          <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 text-slate-950 font-display font-black text-sm uppercase tracking-wider shadow-2xl animate-bounce-subtle">
-            <Flame className="w-5 h-5 fill-slate-950" />
-            <span>{hammerNotification.message}</span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {tournaments.length > 0 && (
+            <div className="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-purple-500/30">
+              <Trophy className="w-3.5 h-3.5 text-purple-300 ml-1.5 mr-0.5" />
+              {tournaments.map((t) => {
+                const isSel = t.id === effectiveTournamentId;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedTournamentId(t.id)}
+                    className={`px-3 py-1 rounded-lg text-xs font-display font-bold transition-all cursor-pointer ${
+                      isSel
+                        ? 'bg-purple-500 text-white shadow-sm'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {formatTournamentName(t.name).replace(/^RAJHANS CUP 2027\s*[-–]\s*/i, '')}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Live Hammer Strike Overlay Toast if active */}
+          {hammerNotification && (
+            <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 text-slate-950 font-display font-black text-sm uppercase tracking-wider shadow-2xl animate-bounce-subtle">
+              <Flame className="w-5 h-5 fill-slate-950" />
+              <span>{hammerNotification.message}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Main Stadium Stage */}
@@ -232,17 +278,17 @@ export const PublicLiveTracker: React.FC = () => {
                 </h3>
               </div>
               <span className="text-xs text-slate-400 font-medium">
-                {recentSales.length} Completed Deals
+                {displayedRecentSales.length} Completed Deals
               </span>
             </div>
 
-            {recentSales.length === 0 ? (
+            {displayedRecentSales.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-500">
                 No players sold yet in this session.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {recentSales.map((sale, idx) => (
+                {displayedRecentSales.map((sale, idx) => (
                   <div
                     key={`${sale.player.id}-${idx}`}
                     className="flex items-center gap-3 p-3 rounded-2xl bg-slate-800/40 border border-slate-800 hover:border-slate-700 transition-colors"
@@ -303,7 +349,7 @@ export const PublicLiveTracker: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
-              {teams.map((team) => {
+              {displayedTeams.map((team) => {
                 const spent = team.totalPurse - team.remainingPurse;
                 return (
                   <tr key={team.id} className="hover:bg-slate-800/30 transition-colors">
@@ -347,7 +393,7 @@ export const PublicLiveTracker: React.FC = () => {
                   Tournament Player Roster & Status
                 </h3>
                 <span className="px-2 py-0.5 rounded-full bg-slate-800 text-purple-400 text-xs font-mono font-bold">
-                  {playersQueue.length} Players
+                  {displayedPlayers.length} Players
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -388,7 +434,7 @@ export const PublicLiveTracker: React.FC = () => {
 
         {/* Player Roster Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-          {playersQueue
+          {displayedPlayers
             .filter((p) => {
               if (playerSearch.trim()) {
                 const q = playerSearch.toLowerCase();

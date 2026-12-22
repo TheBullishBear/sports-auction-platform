@@ -24,8 +24,13 @@ export function getTeamBidEligibility(
   isBiddingActive: boolean
 ): TeamBidEligibility {
   const isLeading = currentPlayer?.currentHighBidderId === team.id;
-  const basePriceReserve = session.minBasePrice || 20000000;
-  const targetSlots = session.totalPlayersPerTeam || team.maxSlots || team.minSlots || 11;
+  const teamConfig =
+    team.tournamentId && session.tournamentConfigs?.[team.tournamentId]
+      ? session.tournamentConfigs[team.tournamentId]
+      : undefined;
+  const basePriceReserve = teamConfig?.minBasePrice || session.minBasePrice || 20000000;
+  const targetSlots =
+    teamConfig?.totalPlayersPerTeam || session.totalPlayersPerTeam || team.maxSlots || team.minSlots || 11;
   const remainingSlotsNeeded = Math.max(0, targetSlots - team.currentSlots - 1);
   const requiredReserve = remainingSlotsNeeded * basePriceReserve;
   const maxAffordableBid = Math.max(0, team.remainingPurse - requiredReserve);
@@ -35,10 +40,16 @@ export function getTeamBidEligibility(
   const isReserveLocked = hasPureFunds && !canAfford;
   const hasSlots = team.currentSlots < team.maxSlots;
   const hasOverseasSlots = !currentPlayer?.isOverseas || team.currentOverseas < team.maxOverseas;
+  const sameTournament = !(
+    currentPlayer?.tournamentId &&
+    team.tournamentId &&
+    currentPlayer.tournamentId !== team.tournamentId
+  );
 
   const canBid = Boolean(
     isBiddingActive &&
       currentPlayer &&
+      sameTournament &&
       !isLeading &&
       canAfford &&
       hasSlots &&

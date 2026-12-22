@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { Player, Team, BidLedgerEntry, AuctionSession } from './types';
+import { Player, Team, BidLedgerEntry, AuctionSession, TournamentAuctionConfig } from './types';
 import { PgStore } from './pgStore';
 
 // Mutex / Concurrency Lock for Row-Level atomic operations
@@ -60,6 +60,8 @@ export class DatabaseManager {
       minBasePrice: 20000000,
       maxPursePerTeam: 1000000000, // Default 100 Cr
       totalPlayersPerTeam: 11, // Default 11 slots
+      activeTournamentId: 'rajhans-cup-2027-male',
+      tournamentConfigs: {},
       isRegistrationOpen: true,
     };
 
@@ -123,12 +125,189 @@ export class DatabaseManager {
     this.pgStore.syncSession({ ...this.session });
   }
 
-  public setCommonMinBasePrice(amount: number, applyToAll: boolean = true): { count: number; minBasePrice: number } {
-    this.session.minBasePrice = amount;
+  public getTournamentConfig(tournamentId?: string): TournamentAuctionConfig {
+    const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+    const cfg = tid ? this.session.tournamentConfigs?.[tid] : undefined;
+    if (cfg) return { ...cfg };
+    return {
+      minBasePrice: this.session.minBasePrice || 20000000,
+      maxPursePerTeam: this.session.maxPursePerTeam || 1000000000,
+      totalPlayersPerTeam: this.session.totalPlayersPerTeam || 11,
+    };
+  }
+
+  private upsertTournamentConfig(
+    tournamentId: string,
+    partial: Partial<TournamentAuctionConfig>
+  ): TournamentAuctionConfig {
+    if (!this.session.tournamentConfigs) {
+      this.session.tournamentConfigs = {};
+    }
+    const existing = this.getTournamentConfig(tournamentId);
+    const next: TournamentAuctionConfig = { ...existing, ...partial };
+    this.session.tournamentConfigs[tournamentId] = next;
+    if (!this.session.activeTournamentId || this.session.activeTournamentId === tournamentId) {
+      this.session.minBasePrice = next.minBasePrice;
+      this.session.maxPursePerTeam = next.maxPursePerTeam;
+      this.session.totalPlayersPerTeam = next.totalPlayersPerTeam;
+    }
+    return next;
+  }
+
+  public setActiveTournament(tournamentId: string): AuctionSession {
+    const tid = tournamentId.trim();
+    const cfg = this.getTournamentConfig(tid);
+    this.session.activeTournamentId = tid;
+    this.session.minBasePrice = cfg.minBasePrice;
+    this.session.maxPursePerTeam = cfg.maxPursePerTeam;
+    this.session.totalPlayersPerTeam = cfg.totalPlayersPerTeam;
+    this.persistSession();
+    return { ...this.session };
+  }
+
+  public async ensureTournamentTeamsAndConfigs(tournamentIds: string[]): Promise<void> {
+    if (!Array.isArray(tournamentIds) || tournamentIds.length === 0) return;
+
+    const primaryId = tournamentIds.includes('rajhans-cup-2027-male')
+      ? 'rajhans-cup-2027-male'
+      : tournamentIds[0];
+
+    let teamsChanged = false;
+    let sessionChanged = false;
+
+    if (!this.session.tournamentConfigs) {
+      this.session.tournamentConfigs = {};
+      sessionChanged = true;
+    }
+
+    // 1. Migrate legacy untagged teams to the primary tournament (e.g. Male)
+    for (const [id, team] of this.teams.entries()) {
+      if (!team.tournamentId) {
+        this.teams.set(id, { ...team, tournamentId: primaryId });
+        teamsChanged = true;
+      }
+    }
+
+    // 2. Ensure per-tournament configs exist
+    for (const tid of tournamentIds) {
+      if (!this.session.tournamentConfigs[tid]) {
+        this.session.tournamentConfigs[tid] = {
+          minBasePrice: this.session.minBasePrice || 2000000,
+          maxPursePerTeam: this.session.maxPursePerTeam || 1000000000,
+          totalPlayersPerTeam: this.session.totalPlayersPerTeam || 10,
+        };
+        sessionChanged = true;
+      }
+    }
+
+    // 3. Ensure every tournament (e.g. Female) has its own 10 teams if currently empty
+    const palette = [
+      '#0284c7',
+      '#7c3aed',
+      '#db2777',
+      '#059669',
+      '#d97706',
+      '#dc2626',
+      '#4f46e5',
+      '#0891b2',
+      '#ca8a04',
+      '#be185d',
+    ];
+    for (const tid of tournamentIds) {
+      const existingForTourn = Array.from(this.teams.values()).filter((t) => t.tournamentId === tid);
+      if (existingForTourn.length === 0) {
+        const cfg = this.session.tournamentConfigs[tid];
+        const codePrefix = tid.toLowerCase().includes('female')
+          ? 'FT'
+          : tid === primaryId
+          ? 'T'
+          : `${tid.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase()}`;
+        for (let i = 1; i <= 10; i++) {
+          const teamId = `team-${tid}-${i}`;
+          const newTeam: Team = {
+            id: teamId,
+            tournamentId: tid,
+            name: `Team ${i}`,
+            code: `${codePrefix}${i}`,
+            logo: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=120&q=80',
+            primaryColor: palette[(i - 1) % palette.length],
+            secondaryColor: '#ffffff',
+            totalPurse: cfg.maxPursePerTeam,
+            remainingPurse: cfg.maxPursePerTeam,
+            maxSlots: cfg.totalPlayersPerTeam,
+            minSlots: cfg.totalPlayersPerTeam,
+            currentSlots: 0,
+            maxOverseas: 4,
+            currentOverseas: 0,
+            playersAcquired: [],
+          };
+          this.teams.set(teamId, newTeam);
+          teamsChanged = true;
+        }
+      }
+    }
+
+    // 4. Ensure activeTournamentId is valid and active top-level rules reflect it
+    if (!this.session.activeTournamentId || !tournamentIds.includes(this.session.activeTournamentId)) {
+      this.session.activeTournamentId = primaryId;
+      sessionChanged = true;
+    }
+    const activeCfg = this.session.tournamentConfigs[this.session.activeTournamentId];
+    if (
+      activeCfg &&
+      (this.session.minBasePrice !== activeCfg.minBasePrice ||
+        this.session.maxPursePerTeam !== activeCfg.maxPursePerTeam ||
+        this.session.totalPlayersPerTeam !== activeCfg.totalPlayersPerTeam)
+    ) {
+      this.session.minBasePrice = activeCfg.minBasePrice;
+      this.session.maxPursePerTeam = activeCfg.maxPursePerTeam;
+      this.session.totalPlayersPerTeam = activeCfg.totalPlayersPerTeam;
+      sessionChanged = true;
+    }
+
+    if (this.reconcileTeamsFromPlayers()) {
+      teamsChanged = true;
+    }
+
+    if (teamsChanged) {
+      try {
+        fs.writeFileSync(this.teamsFilePath, JSON.stringify(this.getAllTeams(), null, 2), 'utf8');
+      } catch (err) {
+        console.error('Failed to write migrated teams to disk:', err);
+      }
+      if (this.pgStore.isEnabled()) {
+        await this.pgStore.syncTeamsNow(this.getAllTeams());
+      }
+    }
+    if (sessionChanged) {
+      try {
+        fs.writeFileSync(this.sessionFilePath, JSON.stringify(this.session, null, 2), 'utf8');
+      } catch (err) {
+        console.error('Failed to write migrated session to disk:', err);
+      }
+      if (this.pgStore.isEnabled()) {
+        await this.pgStore.saveSessionNow({ ...this.session });
+      }
+    }
+  }
+
+  public setCommonMinBasePrice(
+    amount: number,
+    applyToAll: boolean = true,
+    tournamentId?: string
+  ): { count: number; minBasePrice: number } {
+    const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+    if (tid) {
+      this.upsertTournamentConfig(tid, { minBasePrice: amount });
+    } else {
+      this.session.minBasePrice = amount;
+    }
     let count = 0;
     const updatedPlayers: Player[] = [];
     if (applyToAll) {
       for (const [id, player] of this.players.entries()) {
+        if (tid && player.tournamentId && player.tournamentId !== tid) continue;
+        if (tid && !player.tournamentId) continue;
         if (player.status === 'UPCOMING' || (player.status === 'ON_BLOCK' && player.currentBid === 0)) {
           const updated = { ...player, basePrice: amount };
           this.players.set(id, updated);
@@ -145,11 +324,21 @@ export class DatabaseManager {
     return { count, minBasePrice: amount };
   }
 
-  public setMaxPursePerTeam(amount: number, applyToAll: boolean = true): { count: number; maxPursePerTeam: number } {
-    this.session.maxPursePerTeam = amount;
+  public setMaxPursePerTeam(
+    amount: number,
+    applyToAll: boolean = true,
+    tournamentId?: string
+  ): { count: number; maxPursePerTeam: number } {
+    const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+    if (tid) {
+      this.upsertTournamentConfig(tid, { maxPursePerTeam: amount });
+    } else {
+      this.session.maxPursePerTeam = amount;
+    }
     let count = 0;
     if (applyToAll) {
       for (const [id, team] of this.teams.entries()) {
+        if (tid && team.tournamentId !== tid) continue;
         const spent = Math.max(0, team.totalPurse - team.remainingPurse);
         const newTotal = amount;
         const newRemaining = Math.max(0, newTotal - spent);
@@ -168,11 +357,21 @@ export class DatabaseManager {
     return { count, maxPursePerTeam: amount };
   }
 
-  public setTotalPlayersPerTeam(slots: number, applyToAll: boolean = true): { count: number; totalPlayersPerTeam: number } {
-    this.session.totalPlayersPerTeam = slots;
+  public setTotalPlayersPerTeam(
+    slots: number,
+    applyToAll: boolean = true,
+    tournamentId?: string
+  ): { count: number; totalPlayersPerTeam: number } {
+    const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+    if (tid) {
+      this.upsertTournamentConfig(tid, { totalPlayersPerTeam: slots });
+    } else {
+      this.session.totalPlayersPerTeam = slots;
+    }
     let count = 0;
     if (applyToAll) {
       for (const [id, team] of this.teams.entries()) {
+        if (tid && team.tournamentId !== tid) continue;
         this.teams.set(id, {
           ...team,
           maxSlots: slots,
@@ -520,9 +719,12 @@ export class DatabaseManager {
    * Clears all dummy/test auction outcomes (SOLD / UNSOLD / ON_BLOCK, bids, spent purses, squad counts)
    * back to UPCOMING while keeping every registered player, photo, tournament, and team name intact.
    */
-  public resetAuctionSalesOnly(): { resetCount: number } {
+  public resetAuctionSalesOnly(tournamentId?: string): { resetCount: number } {
+    const tid = tournamentId?.trim();
     const changedPlayers: Player[] = [];
+    const revertedIds = new Set<string>();
     for (const [id, p] of this.players.entries()) {
+      if (tid && p.tournamentId !== tid) continue;
       if (
         p.status !== 'UPCOMING' ||
         p.soldPrice !== null ||
@@ -540,6 +742,7 @@ export class DatabaseManager {
         };
         this.players.set(id, reverted);
         changedPlayers.push(reverted);
+        revertedIds.add(id);
       }
     }
 
@@ -548,21 +751,34 @@ export class DatabaseManager {
       this.pgStore.upsertPlayersBatch(changedPlayers);
     }
 
-    this.ledger = [];
-    try {
-      fs.writeFileSync(this.ledgerFilePath, '', 'utf8');
-    } catch (err) {
-      console.error('Failed to clear ledger log:', err);
+    if (!tid) {
+      this.ledger = [];
+      try {
+        fs.writeFileSync(this.ledgerFilePath, '', 'utf8');
+      } catch (err) {
+        console.error('Failed to clear ledger log:', err);
+      }
+      this.pgStore.clearLedger();
+    } else if (revertedIds.size > 0) {
+      this.ledger = this.ledger.filter((b) => !revertedIds.has(b.playerId));
+      try {
+        const lines = this.ledger.map((b) => JSON.stringify(b)).join('\n');
+        fs.writeFileSync(this.ledgerFilePath, lines ? lines + '\n' : '', 'utf8');
+      } catch (err) {
+        console.error('Failed to update ledger log:', err);
+      }
     }
-    this.pgStore.clearLedger();
 
-    this.session.currentPlayerId = null;
-    this.session.status = 'IDLE';
-    this.session.hammerPhase = 0;
-    this.session.isPaused = false;
-    this.session.lastHighBid = null;
-    this.session.lastBidTimestamp = null;
-    this.persistSession();
+    const activePlayer = this.session.currentPlayerId ? this.players.get(this.session.currentPlayerId) : undefined;
+    if (!tid || !activePlayer || activePlayer.tournamentId === tid) {
+      this.session.currentPlayerId = null;
+      this.session.status = 'IDLE';
+      this.session.hammerPhase = 0;
+      this.session.isPaused = false;
+      this.session.lastHighBid = null;
+      this.session.lastBidTimestamp = null;
+      this.persistSession();
+    }
 
     if (this.reconcileTeamsFromPlayers()) {
       this.persistTeamsToDisk();
@@ -645,13 +861,16 @@ export class DatabaseManager {
     secondaryColor?: string;
     totalPurse?: number;
     maxSlots?: number;
+    tournamentId?: string;
   }): Team {
+    const resolvedTournamentId = (data.tournamentId || this.session.activeTournamentId || '').trim() || undefined;
+    const cfg = this.getTournamentConfig(resolvedTournamentId);
     const id = `team-${Date.now()}`;
     const code = (data.code && data.code.trim())
       ? data.code.trim().toUpperCase()
       : (data.name.trim().substring(0, 3).toUpperCase());
-    const totalPurse = data.totalPurse || this.session.maxPursePerTeam || 1000000000;
-    const maxSlots = data.maxSlots || this.session.totalPlayersPerTeam || 11;
+    const totalPurse = data.totalPurse || cfg.maxPursePerTeam || 1000000000;
+    const maxSlots = data.maxSlots || cfg.totalPlayersPerTeam || 11;
 
     // Palette of vibrant sports franchise colors
     const colors = ['#0284c7', '#7c3aed', '#db2777', '#059669', '#d97706', '#dc2626', '#4f46e5', '#0891b2', '#f59e0b'];
@@ -659,6 +878,7 @@ export class DatabaseManager {
 
     const newTeam: Team = {
       id,
+      tournamentId: resolvedTournamentId,
       name: data.name.trim(),
       code,
       logo: (data.logo && data.logo.trim())
@@ -685,8 +905,11 @@ export class DatabaseManager {
     const team = this.teams.get(id);
     if (!team) throw new Error(`Team ${id} not found`);
 
-    if (this.teams.size <= 1) {
-      throw new Error(`Cannot delete the only remaining franchise team. At least 1 team must exist.`);
+    const sameTourCount = Array.from(this.teams.values()).filter(
+      (t) => (t.tournamentId || '') === (team.tournamentId || '')
+    ).length;
+    if (sameTourCount <= 1) {
+      throw new Error(`Cannot delete the only remaining franchise team in this tournament. At least 1 team must exist.`);
     }
 
     // Release any players won by this team back to the auction pool as upcoming

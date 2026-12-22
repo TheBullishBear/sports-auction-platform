@@ -58,6 +58,8 @@ class DatabaseManager {
             minBasePrice: 20000000,
             maxPursePerTeam: 1000000000, // Default 100 Cr
             totalPlayersPerTeam: 11, // Default 11 slots
+            activeTournamentId: 'rajhans-cup-2027-male',
+            tournamentConfigs: {},
             isRegistrationOpen: true,
         };
         this.loadOrSeedDatabase();
@@ -108,12 +110,174 @@ class DatabaseManager {
         }
         this.pgStore.syncSession({ ...this.session });
     }
-    setCommonMinBasePrice(amount, applyToAll = true) {
-        this.session.minBasePrice = amount;
+    getTournamentConfig(tournamentId) {
+        const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+        const cfg = tid ? this.session.tournamentConfigs?.[tid] : undefined;
+        if (cfg)
+            return { ...cfg };
+        return {
+            minBasePrice: this.session.minBasePrice || 20000000,
+            maxPursePerTeam: this.session.maxPursePerTeam || 1000000000,
+            totalPlayersPerTeam: this.session.totalPlayersPerTeam || 11,
+        };
+    }
+    upsertTournamentConfig(tournamentId, partial) {
+        if (!this.session.tournamentConfigs) {
+            this.session.tournamentConfigs = {};
+        }
+        const existing = this.getTournamentConfig(tournamentId);
+        const next = { ...existing, ...partial };
+        this.session.tournamentConfigs[tournamentId] = next;
+        if (!this.session.activeTournamentId || this.session.activeTournamentId === tournamentId) {
+            this.session.minBasePrice = next.minBasePrice;
+            this.session.maxPursePerTeam = next.maxPursePerTeam;
+            this.session.totalPlayersPerTeam = next.totalPlayersPerTeam;
+        }
+        return next;
+    }
+    setActiveTournament(tournamentId) {
+        const tid = tournamentId.trim();
+        const cfg = this.getTournamentConfig(tid);
+        this.session.activeTournamentId = tid;
+        this.session.minBasePrice = cfg.minBasePrice;
+        this.session.maxPursePerTeam = cfg.maxPursePerTeam;
+        this.session.totalPlayersPerTeam = cfg.totalPlayersPerTeam;
+        this.persistSession();
+        return { ...this.session };
+    }
+    async ensureTournamentTeamsAndConfigs(tournamentIds) {
+        if (!Array.isArray(tournamentIds) || tournamentIds.length === 0)
+            return;
+        const primaryId = tournamentIds.includes('rajhans-cup-2027-male')
+            ? 'rajhans-cup-2027-male'
+            : tournamentIds[0];
+        let teamsChanged = false;
+        let sessionChanged = false;
+        if (!this.session.tournamentConfigs) {
+            this.session.tournamentConfigs = {};
+            sessionChanged = true;
+        }
+        // 1. Migrate legacy untagged teams to the primary tournament (e.g. Male)
+        for (const [id, team] of this.teams.entries()) {
+            if (!team.tournamentId) {
+                this.teams.set(id, { ...team, tournamentId: primaryId });
+                teamsChanged = true;
+            }
+        }
+        // 2. Ensure per-tournament configs exist
+        for (const tid of tournamentIds) {
+            if (!this.session.tournamentConfigs[tid]) {
+                this.session.tournamentConfigs[tid] = {
+                    minBasePrice: this.session.minBasePrice || 2000000,
+                    maxPursePerTeam: this.session.maxPursePerTeam || 1000000000,
+                    totalPlayersPerTeam: this.session.totalPlayersPerTeam || 10,
+                };
+                sessionChanged = true;
+            }
+        }
+        // 3. Ensure every tournament (e.g. Female) has its own 10 teams if currently empty
+        const palette = [
+            '#0284c7',
+            '#7c3aed',
+            '#db2777',
+            '#059669',
+            '#d97706',
+            '#dc2626',
+            '#4f46e5',
+            '#0891b2',
+            '#ca8a04',
+            '#be185d',
+        ];
+        for (const tid of tournamentIds) {
+            const existingForTourn = Array.from(this.teams.values()).filter((t) => t.tournamentId === tid);
+            if (existingForTourn.length === 0) {
+                const cfg = this.session.tournamentConfigs[tid];
+                const codePrefix = tid.toLowerCase().includes('female')
+                    ? 'FT'
+                    : tid === primaryId
+                        ? 'T'
+                        : `${tid.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase()}`;
+                for (let i = 1; i <= 10; i++) {
+                    const teamId = `team-${tid}-${i}`;
+                    const newTeam = {
+                        id: teamId,
+                        tournamentId: tid,
+                        name: `Team ${i}`,
+                        code: `${codePrefix}${i}`,
+                        logo: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=120&q=80',
+                        primaryColor: palette[(i - 1) % palette.length],
+                        secondaryColor: '#ffffff',
+                        totalPurse: cfg.maxPursePerTeam,
+                        remainingPurse: cfg.maxPursePerTeam,
+                        maxSlots: cfg.totalPlayersPerTeam,
+                        minSlots: cfg.totalPlayersPerTeam,
+                        currentSlots: 0,
+                        maxOverseas: 4,
+                        currentOverseas: 0,
+                        playersAcquired: [],
+                    };
+                    this.teams.set(teamId, newTeam);
+                    teamsChanged = true;
+                }
+            }
+        }
+        // 4. Ensure activeTournamentId is valid and active top-level rules reflect it
+        if (!this.session.activeTournamentId || !tournamentIds.includes(this.session.activeTournamentId)) {
+            this.session.activeTournamentId = primaryId;
+            sessionChanged = true;
+        }
+        const activeCfg = this.session.tournamentConfigs[this.session.activeTournamentId];
+        if (activeCfg &&
+            (this.session.minBasePrice !== activeCfg.minBasePrice ||
+                this.session.maxPursePerTeam !== activeCfg.maxPursePerTeam ||
+                this.session.totalPlayersPerTeam !== activeCfg.totalPlayersPerTeam)) {
+            this.session.minBasePrice = activeCfg.minBasePrice;
+            this.session.maxPursePerTeam = activeCfg.maxPursePerTeam;
+            this.session.totalPlayersPerTeam = activeCfg.totalPlayersPerTeam;
+            sessionChanged = true;
+        }
+        if (this.reconcileTeamsFromPlayers()) {
+            teamsChanged = true;
+        }
+        if (teamsChanged) {
+            try {
+                fs_1.default.writeFileSync(this.teamsFilePath, JSON.stringify(this.getAllTeams(), null, 2), 'utf8');
+            }
+            catch (err) {
+                console.error('Failed to write migrated teams to disk:', err);
+            }
+            if (this.pgStore.isEnabled()) {
+                await this.pgStore.syncTeamsNow(this.getAllTeams());
+            }
+        }
+        if (sessionChanged) {
+            try {
+                fs_1.default.writeFileSync(this.sessionFilePath, JSON.stringify(this.session, null, 2), 'utf8');
+            }
+            catch (err) {
+                console.error('Failed to write migrated session to disk:', err);
+            }
+            if (this.pgStore.isEnabled()) {
+                await this.pgStore.saveSessionNow({ ...this.session });
+            }
+        }
+    }
+    setCommonMinBasePrice(amount, applyToAll = true, tournamentId) {
+        const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+        if (tid) {
+            this.upsertTournamentConfig(tid, { minBasePrice: amount });
+        }
+        else {
+            this.session.minBasePrice = amount;
+        }
         let count = 0;
         const updatedPlayers = [];
         if (applyToAll) {
             for (const [id, player] of this.players.entries()) {
+                if (tid && player.tournamentId && player.tournamentId !== tid)
+                    continue;
+                if (tid && !player.tournamentId)
+                    continue;
                 if (player.status === 'UPCOMING' || (player.status === 'ON_BLOCK' && player.currentBid === 0)) {
                     const updated = { ...player, basePrice: amount };
                     this.players.set(id, updated);
@@ -129,11 +293,19 @@ class DatabaseManager {
         this.persistSession();
         return { count, minBasePrice: amount };
     }
-    setMaxPursePerTeam(amount, applyToAll = true) {
-        this.session.maxPursePerTeam = amount;
+    setMaxPursePerTeam(amount, applyToAll = true, tournamentId) {
+        const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+        if (tid) {
+            this.upsertTournamentConfig(tid, { maxPursePerTeam: amount });
+        }
+        else {
+            this.session.maxPursePerTeam = amount;
+        }
         let count = 0;
         if (applyToAll) {
             for (const [id, team] of this.teams.entries()) {
+                if (tid && team.tournamentId !== tid)
+                    continue;
                 const spent = Math.max(0, team.totalPurse - team.remainingPurse);
                 const newTotal = amount;
                 const newRemaining = Math.max(0, newTotal - spent);
@@ -151,11 +323,19 @@ class DatabaseManager {
         this.persistSession();
         return { count, maxPursePerTeam: amount };
     }
-    setTotalPlayersPerTeam(slots, applyToAll = true) {
-        this.session.totalPlayersPerTeam = slots;
+    setTotalPlayersPerTeam(slots, applyToAll = true, tournamentId) {
+        const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+        if (tid) {
+            this.upsertTournamentConfig(tid, { totalPlayersPerTeam: slots });
+        }
+        else {
+            this.session.totalPlayersPerTeam = slots;
+        }
         let count = 0;
         if (applyToAll) {
             for (const [id, team] of this.teams.entries()) {
+                if (tid && team.tournamentId !== tid)
+                    continue;
                 this.teams.set(id, {
                     ...team,
                     maxSlots: slots,
@@ -418,9 +598,13 @@ class DatabaseManager {
      * Clears all dummy/test auction outcomes (SOLD / UNSOLD / ON_BLOCK, bids, spent purses, squad counts)
      * back to UPCOMING while keeping every registered player, photo, tournament, and team name intact.
      */
-    resetAuctionSalesOnly() {
+    resetAuctionSalesOnly(tournamentId) {
+        const tid = tournamentId?.trim();
         const changedPlayers = [];
+        const revertedIds = new Set();
         for (const [id, p] of this.players.entries()) {
+            if (tid && p.tournamentId !== tid)
+                continue;
             if (p.status !== 'UPCOMING' ||
                 p.soldPrice !== null ||
                 p.winningTeamId !== null ||
@@ -436,27 +620,43 @@ class DatabaseManager {
                 };
                 this.players.set(id, reverted);
                 changedPlayers.push(reverted);
+                revertedIds.add(id);
             }
         }
         if (changedPlayers.length > 0) {
             this.writePlayersJsonOnly();
             this.pgStore.upsertPlayersBatch(changedPlayers);
         }
-        this.ledger = [];
-        try {
-            fs_1.default.writeFileSync(this.ledgerFilePath, '', 'utf8');
+        if (!tid) {
+            this.ledger = [];
+            try {
+                fs_1.default.writeFileSync(this.ledgerFilePath, '', 'utf8');
+            }
+            catch (err) {
+                console.error('Failed to clear ledger log:', err);
+            }
+            this.pgStore.clearLedger();
         }
-        catch (err) {
-            console.error('Failed to clear ledger log:', err);
+        else if (revertedIds.size > 0) {
+            this.ledger = this.ledger.filter((b) => !revertedIds.has(b.playerId));
+            try {
+                const lines = this.ledger.map((b) => JSON.stringify(b)).join('\n');
+                fs_1.default.writeFileSync(this.ledgerFilePath, lines ? lines + '\n' : '', 'utf8');
+            }
+            catch (err) {
+                console.error('Failed to update ledger log:', err);
+            }
         }
-        this.pgStore.clearLedger();
-        this.session.currentPlayerId = null;
-        this.session.status = 'IDLE';
-        this.session.hammerPhase = 0;
-        this.session.isPaused = false;
-        this.session.lastHighBid = null;
-        this.session.lastBidTimestamp = null;
-        this.persistSession();
+        const activePlayer = this.session.currentPlayerId ? this.players.get(this.session.currentPlayerId) : undefined;
+        if (!tid || !activePlayer || activePlayer.tournamentId === tid) {
+            this.session.currentPlayerId = null;
+            this.session.status = 'IDLE';
+            this.session.hammerPhase = 0;
+            this.session.isPaused = false;
+            this.session.lastHighBid = null;
+            this.session.lastBidTimestamp = null;
+            this.persistSession();
+        }
         if (this.reconcileTeamsFromPlayers()) {
             this.persistTeamsToDisk();
         }
@@ -520,17 +720,20 @@ class DatabaseManager {
         this.pgStore.syncTeams(allTeams);
     }
     addTeam(data) {
+        const resolvedTournamentId = (data.tournamentId || this.session.activeTournamentId || '').trim() || undefined;
+        const cfg = this.getTournamentConfig(resolvedTournamentId);
         const id = `team-${Date.now()}`;
         const code = (data.code && data.code.trim())
             ? data.code.trim().toUpperCase()
             : (data.name.trim().substring(0, 3).toUpperCase());
-        const totalPurse = data.totalPurse || this.session.maxPursePerTeam || 1000000000;
-        const maxSlots = data.maxSlots || this.session.totalPlayersPerTeam || 11;
+        const totalPurse = data.totalPurse || cfg.maxPursePerTeam || 1000000000;
+        const maxSlots = data.maxSlots || cfg.totalPlayersPerTeam || 11;
         // Palette of vibrant sports franchise colors
         const colors = ['#0284c7', '#7c3aed', '#db2777', '#059669', '#d97706', '#dc2626', '#4f46e5', '#0891b2', '#f59e0b'];
         const assignedColor = data.primaryColor || colors[this.teams.size % colors.length];
         const newTeam = {
             id,
+            tournamentId: resolvedTournamentId,
             name: data.name.trim(),
             code,
             logo: (data.logo && data.logo.trim())
@@ -555,8 +758,9 @@ class DatabaseManager {
         const team = this.teams.get(id);
         if (!team)
             throw new Error(`Team ${id} not found`);
-        if (this.teams.size <= 1) {
-            throw new Error(`Cannot delete the only remaining franchise team. At least 1 team must exist.`);
+        const sameTourCount = Array.from(this.teams.values()).filter((t) => (t.tournamentId || '') === (team.tournamentId || '')).length;
+        if (sameTourCount <= 1) {
+            throw new Error(`Cannot delete the only remaining franchise team in this tournament. At least 1 team must exist.`);
         }
         // Release any players won by this team back to the auction pool as upcoming
         let playersChanged = false;

@@ -162,8 +162,13 @@ app.put('/api/players/:id/sale', async (req, res) => {
     await pgStore.flushWrites();
     res.json(result);
 });
-app.post('/api/auction/reset-sales', async (_req, res) => {
-    const result = stateMachine.resetAuctionSalesOnly();
+app.post('/api/auction/active-tournament', async (req, res) => {
+    const result = stateMachine.setActiveTournament(req.body?.tournamentId || '');
+    await pgStore.flushWrites();
+    res.json(result);
+});
+app.post('/api/auction/reset-sales', async (req, res) => {
+    const result = stateMachine.resetAuctionSalesOnly(req.body?.tournamentId);
     await pgStore.flushWrites();
     res.json(result);
 });
@@ -173,20 +178,20 @@ app.delete('/api/players', async (_req, res) => {
     res.json(result);
 });
 app.post('/api/settings/min-base-price', async (req, res) => {
-    const { amount, applyToAll } = req.body;
-    const result = stateMachine.setCommonMinBasePrice(Number(amount), applyToAll !== false);
+    const { amount, applyToAll, tournamentId } = req.body;
+    const result = stateMachine.setCommonMinBasePrice(Number(amount), applyToAll !== false, tournamentId);
     await pgStore.flushWrites();
     res.json(result);
 });
 app.post('/api/settings/max-purse', async (req, res) => {
-    const { amount, applyToAll } = req.body;
-    const result = stateMachine.setMaxPursePerTeam(Number(amount), applyToAll !== false);
+    const { amount, applyToAll, tournamentId } = req.body;
+    const result = stateMachine.setMaxPursePerTeam(Number(amount), applyToAll !== false, tournamentId);
     await pgStore.flushWrites();
     res.json(result);
 });
 app.post('/api/settings/total-players', async (req, res) => {
-    const { slots, applyToAll } = req.body;
-    const result = stateMachine.setTotalPlayersPerTeam(Number(slots), applyToAll !== false);
+    const { slots, applyToAll, tournamentId } = req.body;
+    const result = stateMachine.setTotalPlayersPerTeam(Number(slots), applyToAll !== false, tournamentId);
     await pgStore.flushWrites();
     res.json(result);
 });
@@ -208,8 +213,10 @@ app.get('/api/cricket/tournaments/:id', (req, res) => {
 });
 app.post('/api/cricket/tournaments', async (req, res) => {
     const t = cricketDb.createTournament(req.body);
+    await db.ensureTournamentTeamsAndConfigs(cricketDb.getAllTournaments().map((tr) => tr.id));
     await pgStore.flushWrites();
     io.emit('tournaments:update');
+    io.emit('auction:state_update', stateMachine.getSnapshot());
     res.json(t);
 });
 app.put('/api/cricket/tournaments/:id/limits', async (req, res) => {
@@ -402,19 +409,19 @@ io.on('connection', (socket) => {
             callback(res);
     });
     socket.on('auctioneer:set_min_base_price', async (data, callback) => {
-        const res = stateMachine.setCommonMinBasePrice(data.amount, data.applyToAll !== false);
+        const res = stateMachine.setCommonMinBasePrice(data.amount, data.applyToAll !== false, data.tournamentId);
         await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
     socket.on('auctioneer:set_max_purse', async (data, callback) => {
-        const res = stateMachine.setMaxPursePerTeam(data.amount, data.applyToAll !== false);
+        const res = stateMachine.setMaxPursePerTeam(data.amount, data.applyToAll !== false, data.tournamentId);
         await pgStore.flushWrites();
         if (callback)
             callback(res);
     });
     socket.on('auctioneer:set_total_players', async (data, callback) => {
-        const res = stateMachine.setTotalPlayersPerTeam(data.slots, data.applyToAll !== false);
+        const res = stateMachine.setTotalPlayersPerTeam(data.slots, data.applyToAll !== false, data.tournamentId);
         await pgStore.flushWrites();
         if (callback)
             callback(res);
@@ -511,6 +518,7 @@ async function bootstrap() {
         else {
             console.log('📁 No DATABASE_URL set — using local JSON file persistence (backend/data/).');
         }
+        await db.ensureTournamentTeamsAndConfigs(cricketDb.getAllTournaments().map((t) => t.id));
     }
     catch (err) {
         console.error('⚠️ PostgreSQL hydration error (continuing with local JSON fallback):', err?.message || err);

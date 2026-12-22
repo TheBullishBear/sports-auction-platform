@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Zap,
   Wallet,
@@ -9,10 +9,13 @@ import {
   Layers,
   Crown,
   Plane,
+  Trophy,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
+import { useCricket } from '../context/CricketContext';
 import { Team } from '../types';
 import { getTeamBidEligibility } from '../utils/auctionUtils';
+import { formatTournamentName } from '../utils/tournamentUtils';
 import { TeamRosterModal } from '../components/TeamRosterModal';
 
 export const FranchiseDesk: React.FC = () => {
@@ -22,10 +25,17 @@ export const FranchiseDesk: React.FC = () => {
     formatCurrency,
     lastLatencyMs,
   } = useAuction();
+  const { tournaments } = useCricket();
 
   const [bidError, setBidError] = useState<{ teamId: string; message: string } | null>(null);
   const [biddingTeamId, setBiddingTeamId] = useState<string | null>(null);
   const [viewingTeamId, setViewingTeamId] = useState<string | null>(null);
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+
+  useEffect(() => {
+    const activeId = snapshot?.session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
+    setSelectedTournamentId(activeId);
+  }, [snapshot?.session.activeTournamentId, tournaments]);
 
   if (!snapshot) {
     return (
@@ -36,6 +46,13 @@ export const FranchiseDesk: React.FC = () => {
   }
 
   const { session, currentPlayer, teams, nextMinimumBid, nextIncrement, bidHistory } = snapshot;
+
+  const effectiveTournamentId =
+    selectedTournamentId || session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
+  const displayedTeams = teams.filter(
+    (t) => !t.tournamentId || t.tournamentId === effectiveTournamentId
+  );
+  const activeTournamentObj = tournaments.find((t) => t.id === effectiveTournamentId) || null;
 
   const isBiddingActive =
     session.status === 'BIDDING_ACTIVE' ||
@@ -77,13 +94,35 @@ export const FranchiseDesk: React.FC = () => {
               FRANCHISE DESK
             </h1>
             <p className="text-xs text-slate-400 font-medium">
-              Live 8-Team Grid War Room • One-Click Tactical Bidding
+              {activeTournamentObj ? formatTournamentName(activeTournamentObj.name) : 'Live Grid War Room'} • {displayedTeams.length} Teams • One-Click Tactical Bidding
             </p>
           </div>
         </div>
 
-        {/* Global Latency & Floor Status Badge */}
-        <div className="flex items-center gap-3">
+        {/* Global Latency & Floor Status Badge + Tournament Switcher */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {tournaments.length > 0 && (
+            <div className="flex items-center gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+              <Trophy className="w-3.5 h-3.5 text-amber-400 ml-1.5 mr-0.5" />
+              {tournaments.map((t) => {
+                const isSel = t.id === effectiveTournamentId;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedTournamentId(t.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-display font-bold transition-all cursor-pointer ${
+                      isSel
+                        ? 'bg-blue-500 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {formatTournamentName(t.name).replace(/^RAJHANS CUP 2027\s*[-–]\s*/i, '')}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 flex items-center gap-2">
             <span
               className={`w-2 h-2 rounded-full ${
@@ -239,7 +278,7 @@ export const FranchiseDesk: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {teams.map((team, idx) => {
+          {displayedTeams.map((team, idx) => {
             const {
               isLeading,
               remainingSlotsNeeded,

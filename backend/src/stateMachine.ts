@@ -110,6 +110,10 @@ export class AuctionStateMachine {
       }
     }
 
+    if (player.tournamentId && currentSession.activeTournamentId !== player.tournamentId) {
+      this.db.setActiveTournament(player.tournamentId);
+    }
+
     // Set new player on block
     this.db.updatePlayer(playerId, {
       status: 'ON_BLOCK',
@@ -393,6 +397,61 @@ export class AuctionStateMachine {
     return { success: true, message: `Team ${updated.name} updated successfully.`, team: updated };
   }
 
+  // Action 1B: Switch the currently active auction tournament (Male / Female)
+  public setActiveTournament(
+    tournamentId: string
+  ): { success: boolean; activeTournamentId: string; message: string } {
+    const tid = (tournamentId || '').trim();
+    if (!tid) {
+      return { success: false, activeTournamentId: '', message: 'Tournament ID is required.' };
+    }
+
+    const currentSession = this.db.getSession();
+    if (currentSession.activeTournamentId === tid) {
+      return {
+        success: true,
+        activeTournamentId: tid,
+        message: 'Already viewing this tournament auction.',
+      };
+    }
+
+    if (currentSession.currentPlayerId) {
+      const activePlayer = this.db.getPlayer(currentSession.currentPlayerId);
+      if (
+        activePlayer &&
+        activePlayer.status === 'ON_BLOCK' &&
+        activePlayer.tournamentId !== tid
+      ) {
+        if (activePlayer.currentBid > 0) {
+          return {
+            success: false,
+            activeTournamentId: currentSession.activeTournamentId || '',
+            message: `${activePlayer.name} currently has an active bid on the block. Mark SOLD, UNSOLD, or Undo Sale before switching tournaments.`,
+          };
+        }
+        this.stopTimer();
+        this.db.updatePlayer(activePlayer.id, { status: 'UPCOMING', currentHighBidderId: null });
+        this.db.updateSession({
+          status: 'IDLE',
+          currentPlayerId: null,
+          timerSeconds: 0,
+          isPaused: false,
+          hammerPhase: 0,
+          lastHighBid: null,
+        });
+      }
+    }
+
+    this.db.setActiveTournament(tid);
+    const tName = this.cricketDb.getTournament(tid)?.name || tid;
+    this.notifyStateChange();
+    return {
+      success: true,
+      activeTournamentId: tid,
+      message: `Switched live auction floor to ${tName}.`,
+    };
+  }
+
   // Action 7B: Auctioneer adds a new franchise team
   public addNewTeam(
     data: {
@@ -403,6 +462,7 @@ export class AuctionStateMachine {
       secondaryColor?: string;
       totalPurse?: number;
       maxSlots?: number;
+      tournamentId?: string;
     }
   ): { success: boolean; message: string; team?: Team } {
     if (!data.name || !data.name.trim()) {
@@ -569,10 +629,11 @@ export class AuctionStateMachine {
       }
     }
 
+    const tournConfig = this.db.getTournamentConfig(tournament?.id);
     const resolvedBasePrice =
       data.basePrice && data.basePrice > 0
         ? data.basePrice
-        : (session.minBasePrice || 20000000);
+        : (tournConfig.minBasePrice || 20000000);
 
     const player = this.db.addPlayer({
       ...data,
@@ -889,6 +950,12 @@ export class AuctionStateMachine {
     if (!targetTeam) {
       return { success: false, message: 'Selected franchise team was not found.' };
     }
+    if (existing.tournamentId && targetTeam.tournamentId && existing.tournamentId !== targetTeam.tournamentId) {
+      return {
+        success: false,
+        message: `${targetTeam.name} belongs to a different tournament and cannot receive ${existing.name}.`,
+      };
+    }
 
     const nextSoldPrice =
       updates.soldPrice !== undefined ? Number(updates.soldPrice) : Number(existing.soldPrice ?? 0);
@@ -947,18 +1014,23 @@ export class AuctionStateMachine {
   }
 
   // Action 9D: Reset all SOLD/UNSOLD/active bids while keeping ALL registered players, photos, and team names intact
-  public resetAuctionSalesOnly(): { success: boolean; resetCount: number; message: string } {
+  public resetAuctionSalesOnly(tournamentId?: string): { success: boolean; resetCount: number; message: string } {
     this.stopTimer();
-    this.recentSales = [];
-    const { resetCount } = this.db.resetAuctionSalesOnly();
+    const tid = tournamentId?.trim();
+    if (tid) {
+      this.recentSales = this.recentSales.filter((s) => s.player.tournamentId !== tid);
+    } else {
+      this.recentSales = [];
+    }
+    const { resetCount } = this.db.resetAuctionSalesOnly(tid);
     this.notifyStateChange();
     return {
       success: true,
       resetCount,
       message:
         resetCount > 0
-          ? `Cleared ${resetCount} auction outcome(s) & refunded all team purses. All registered players and team names were preserved.`
-          : 'All players are already in queue and team purses are full.',
+          ? `Cleared ${resetCount} auction outcome(s) & refunded team purses. All registered players and team names were preserved.`
+          : 'All players in this tournament are already in queue and team purses are full.',
     };
   }
 
@@ -1011,15 +1083,16 @@ export class AuctionStateMachine {
     };
   }
 
-  // Action 10: Set common minimum base price for players
+  // Action 10: Set common minimum base price for players (scoped by tournament)
   public setCommonMinBasePrice(
     amount: number,
-    applyToAll: boolean = true
+    applyToAll: boolean = true,
+    tournamentId?: string
   ): { success: boolean; message: string; minBasePrice: number; affectedCount: number } {
     if (!amount || amount <= 0) {
       return { success: false, message: 'Invalid minimum base price provided.', minBasePrice: 0, affectedCount: 0 };
     }
-    const result = this.db.setCommonMinBasePrice(amount, applyToAll);
+    const result = this.db.setCommonMinBasePrice(amount, applyToAll, tournamentId);
     this.notifyStateChange();
 
     const formatted =
@@ -1035,15 +1108,16 @@ export class AuctionStateMachine {
     };
   }
 
-  // Action 11: Set maximum purse balance per team
+  // Action 11: Set maximum purse balance per team (scoped by tournament)
   public setMaxPursePerTeam(
     amount: number,
-    applyToAll: boolean = true
+    applyToAll: boolean = true,
+    tournamentId?: string
   ): { success: boolean; message: string; maxPursePerTeam: number; affectedCount: number } {
     if (!amount || amount <= 0) {
       return { success: false, message: 'Invalid maximum purse balance provided.', maxPursePerTeam: 0, affectedCount: 0 };
     }
-    const result = this.db.setMaxPursePerTeam(amount, applyToAll);
+    const result = this.db.setMaxPursePerTeam(amount, applyToAll, tournamentId);
     this.notifyStateChange();
 
     const formatted =
@@ -1059,15 +1133,16 @@ export class AuctionStateMachine {
     };
   }
 
-  // Action 12: Set total players / squad slots per team
+  // Action 12: Set total players / squad slots per team (scoped by tournament)
   public setTotalPlayersPerTeam(
     slots: number,
-    applyToAll: boolean = true
+    applyToAll: boolean = true,
+    tournamentId?: string
   ): { success: boolean; message: string; totalPlayersPerTeam: number; affectedCount: number } {
     if (!slots || slots < 1) {
       return { success: false, message: 'Invalid total players count provided.', totalPlayersPerTeam: 0, affectedCount: 0 };
     }
-    const result = this.db.setTotalPlayersPerTeam(slots, applyToAll);
+    const result = this.db.setTotalPlayersPerTeam(slots, applyToAll, tournamentId);
     this.notifyStateChange();
 
     return {

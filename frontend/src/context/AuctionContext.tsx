@@ -43,6 +43,7 @@ interface AuctionContextType {
       secondaryColor?: string;
       totalPurse?: number;
       maxSlots?: number;
+      tournamentId?: string;
     }
   ) => Promise<{ success: boolean; message: string; team?: Team }>;
   deleteTeam: (teamId: string) => Promise<{ success: boolean; message: string }>;
@@ -96,19 +97,25 @@ interface AuctionContextType {
     playerId: string,
     updates: { soldPrice?: number; winningTeamId?: string }
   ) => Promise<{ success: boolean; message: string; player?: Player }>;
-  resetAuctionSalesOnly: () => Promise<{ success: boolean; resetCount?: number; message: string }>;
+  resetAuctionSalesOnly: (tournamentId?: string) => Promise<{ success: boolean; resetCount?: number; message: string }>;
+  setActiveTournament: (
+    tournamentId: string
+  ) => Promise<{ success: boolean; activeTournamentId?: string; message: string }>;
   clearAllPlayers: () => Promise<{ success: boolean; message: string; removedCount?: number }>;
   setCommonMinBasePrice: (
     amount: number,
-    applyToAll?: boolean
+    applyToAll?: boolean,
+    tournamentId?: string
   ) => Promise<{ success: boolean; message: string; minBasePrice: number; affectedCount: number }>;
   setMaxPursePerTeam: (
     amount: number,
-    applyToAll?: boolean
+    applyToAll?: boolean,
+    tournamentId?: string
   ) => Promise<{ success: boolean; message: string; maxPursePerTeam: number; affectedCount: number }>;
   setTotalPlayersPerTeam: (
     slots: number,
-    applyToAll?: boolean
+    applyToAll?: boolean,
+    tournamentId?: string
   ) => Promise<{ success: boolean; message: string; totalPlayersPerTeam: number; affectedCount: number }>;
   setRegistrationOpen: (
     isOpen: boolean
@@ -416,6 +423,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       secondaryColor?: string;
       totalPurse?: number;
       maxSlots?: number;
+      tournamentId?: string;
     }) => {
       if (!socketRef.current) return { success: false, message: 'Socket not connected' };
       return new Promise<{ success: boolean; message: string; team?: Team }>((resolve) => {
@@ -599,14 +607,29 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
-  const resetAuctionSalesOnly = useCallback(async () => {
+  const resetAuctionSalesOnly = useCallback(async (tournamentId?: string) => {
     try {
       const res = await fetch(`${getApiBase()}/api/auction/reset-sales`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tournamentId }),
       });
       return await res.json();
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to clear auction sales.' };
+    }
+  }, []);
+
+  const setActiveTournament = useCallback(async (tournamentId: string) => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/auction/active-tournament`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tournamentId }),
+      });
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to switch tournament.' };
     }
   }, []);
 
@@ -620,7 +643,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const setCommonMinBasePrice = useCallback(
-    async (amount: number, applyToAll: boolean = true) => {
+    async (amount: number, applyToAll: boolean = true, tournamentId?: string) => {
       if (!socketRef.current) {
         return { success: false, message: 'Socket not connected', minBasePrice: 0, affectedCount: 0 };
       }
@@ -630,14 +653,14 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         minBasePrice: number;
         affectedCount: number;
       }>((resolve) => {
-        socketRef.current?.emit('auctioneer:set_min_base_price', { amount, applyToAll }, resolve);
+        socketRef.current?.emit('auctioneer:set_min_base_price', { amount, applyToAll, tournamentId }, resolve);
       });
     },
     []
   );
 
   const setMaxPursePerTeam = useCallback(
-    async (amount: number, applyToAll: boolean = true) => {
+    async (amount: number, applyToAll: boolean = true, tournamentId?: string) => {
       if (!socketRef.current) {
         return { success: false, message: 'Socket not connected', maxPursePerTeam: 0, affectedCount: 0 };
       }
@@ -647,14 +670,14 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         maxPursePerTeam: number;
         affectedCount: number;
       }>((resolve) => {
-        socketRef.current?.emit('auctioneer:set_max_purse', { amount, applyToAll }, resolve);
+        socketRef.current?.emit('auctioneer:set_max_purse', { amount, applyToAll, tournamentId }, resolve);
       });
     },
     []
   );
 
   const setTotalPlayersPerTeam = useCallback(
-    async (slots: number, applyToAll: boolean = true) => {
+    async (slots: number, applyToAll: boolean = true, tournamentId?: string) => {
       if (!socketRef.current) {
         return { success: false, message: 'Socket not connected', totalPlayersPerTeam: 0, affectedCount: 0 };
       }
@@ -664,7 +687,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         totalPlayersPerTeam: number;
         affectedCount: number;
       }>((resolve) => {
-        socketRef.current?.emit('auctioneer:set_total_players', { slots, applyToAll }, resolve);
+        socketRef.current?.emit('auctioneer:set_total_players', { slots, applyToAll, tournamentId }, resolve);
       });
     },
     []
@@ -740,6 +763,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         requeuePlayer,
         updatePlayerSale,
         resetAuctionSalesOnly,
+        setActiveTournament,
         clearAllPlayers,
         setCommonMinBasePrice,
         setMaxPursePerTeam,

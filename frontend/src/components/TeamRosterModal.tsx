@@ -307,11 +307,16 @@ export const TeamRosterModal: React.FC<TeamRosterModalProps> = ({
                           onChange={(e) => setEditTeamId(e.target.value)}
                           className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-400"
                         >
-                          {snapshot.teams.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name} ({t.code})
-                            </option>
-                          ))}
+                          {snapshot.teams
+                            .filter(
+                              (t) =>
+                                !team.tournamentId || !t.tournamentId || t.tournamentId === team.tournamentId
+                            )
+                            .map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name} ({t.code})
+                              </option>
+                            ))}
                         </select>
                         <span className="text-[10px] text-slate-500 mt-0.5 block">
                           Re-calculates both teams&apos; budgets
