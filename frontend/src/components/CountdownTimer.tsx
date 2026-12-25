@@ -1,22 +1,24 @@
 import React from 'react';
 import { Gavel, CheckCircle2, XCircle, Flame, Layers } from 'lucide-react';
-import { AuctionStatus } from '../types';
+import { AuctionStatus, Team } from '../types';
 
 interface CountdownTimerProps {
   status: AuctionStatus;
   seconds?: number;
   maxSeconds?: number;
   isPaused?: boolean;
+  winningTeam?: Team | null;
+  priceLabel?: string;
 }
 
-export const CountdownTimer: React.FC<CountdownTimerProps> = ({ status }) => {
+export const CountdownTimer: React.FC<CountdownTimerProps> = ({ status, winningTeam, priceLabel }) => {
   const getVisualConfig = () => {
     switch (status) {
       case 'SOLD':
         return {
           icon: <CheckCircle2 className="w-10 h-10 text-emerald-400 stroke-[2.5]" />,
-          title: 'OFFICIALLY SOLD',
-          subtitle: 'Hammer dropped by Auctioneer',
+          title: winningTeam ? 'OFFICIALLY SOLD TO' : 'OFFICIALLY SOLD',
+          subtitle: winningTeam && priceLabel ? `Hammer dropped at ${priceLabel}` : 'Hammer dropped by Auctioneer',
           badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
           glow: 'glow-green',
         };
@@ -93,7 +95,30 @@ export const CountdownTimer: React.FC<CountdownTimerProps> = ({ status }) => {
         <h4 className="font-display font-black text-lg text-white tracking-wide">
           {config.title}
         </h4>
-        <p className="text-xs text-slate-400 font-medium mt-0.5">{config.subtitle}</p>
+        {status === 'SOLD' && winningTeam && (
+          <div
+            className="mt-2.5 inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl border-2 bg-slate-950/80 shadow-xl"
+            style={{ borderColor: winningTeam.primaryColor || '#10b981' }}
+          >
+            <span
+              className="w-3.5 h-3.5 rounded-full shrink-0"
+              style={{ backgroundColor: winningTeam.primaryColor || '#10b981' }}
+            />
+            <span className="font-display font-black text-xl text-white tracking-wide">
+              {winningTeam.name}
+            </span>
+          </div>
+        )}
+        {status !== 'SOLD' && status !== 'UNSOLD' && status !== 'IDLE' && winningTeam && (
+          <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-800/80 border border-slate-700 text-xs font-bold text-slate-200">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: winningTeam.primaryColor }}
+            />
+            <span>Leading: {winningTeam.name}</span>
+          </div>
+        )}
+        <p className="text-xs text-slate-400 font-medium mt-1.5">{config.subtitle}</p>
       </div>
 
       <div

@@ -3,7 +3,6 @@ import {
   Tv,
   TrendingUp,
   Clock,
-  Award,
   Sparkles,
   Plane,
   Shield,
@@ -15,6 +14,9 @@ import {
   CheckCircle2,
   XCircle,
   Trophy,
+  MapPin,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
@@ -28,6 +30,7 @@ export const PublicLiveTracker: React.FC = () => {
   const [playerSearch, setPlayerSearch] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+  const [isProjectorMode, setIsProjectorMode] = useState<boolean>(false);
 
   useEffect(() => {
     const activeId = snapshot?.session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
@@ -47,6 +50,23 @@ export const PublicLiveTracker: React.FC = () => {
 
   const { session, currentPlayer, teams, bidHistory, recentSales, playersQueue } = snapshot;
   const highBidderTeam = teams.find((t) => t.id === currentPlayer?.currentHighBidderId) || null;
+  const displayTeam =
+    (currentPlayer?.status === 'SOLD' && currentPlayer.winningTeamId
+      ? teams.find((t) => t.id === currentPlayer.winningTeamId)
+      : highBidderTeam) || null;
+  const playerVillage = currentPlayer?.villageName?.trim() || currentPlayer?.city?.trim() || '';
+  const playerBioChips: string[] = [];
+  if (currentPlayer) {
+    if (currentPlayer.age && currentPlayer.age > 0) {
+      playerBioChips.push(`Age ${currentPlayer.age} yrs`);
+    }
+    const batStyle = currentPlayer.stats?.battingStyle?.trim();
+    const bowlStyle = currentPlayer.stats?.bowlingStyle?.trim();
+    if (batStyle) playerBioChips.push(batStyle);
+    if (bowlStyle && bowlStyle.toLowerCase() !== (batStyle || '').toLowerCase()) {
+      playerBioChips.push(bowlStyle);
+    }
+  }
   const effectiveTournamentId =
     selectedTournamentId || session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
   const displayedTeams = teams.filter(
@@ -60,7 +80,7 @@ export const PublicLiveTracker: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 lg:px-8 py-6">
+    <div className="space-y-6 max-w-[1440px] mx-auto px-4 lg:px-8 py-6">
       {/* Stadium Jumbo Screen Header */}
       <div className="relative overflow-hidden rounded-3xl p-6 bg-gradient-to-r from-purple-950 via-slate-900 to-indigo-950 border border-purple-500/30 shadow-2xl flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -106,6 +126,21 @@ export const PublicLiveTracker: React.FC = () => {
             </div>
           )}
 
+          {/* Projector Focus Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsProjectorMode((prev) => !prev)}
+            title={isProjectorMode ? 'Exit Projector Mode to show full tables' : 'Hide bottom tables for clean Projector Stage view'}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-display font-bold transition-all cursor-pointer ${
+              isProjectorMode
+                ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg shadow-amber-500/20'
+                : 'bg-slate-900/80 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+            }`}
+          >
+            {isProjectorMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span>{isProjectorMode ? 'Exit Projector' : 'Projector Mode'}</span>
+          </button>
+
           {/* Live Hammer Strike Overlay Toast if active */}
           {hammerNotification && (
             <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 text-slate-950 font-display font-black text-sm uppercase tracking-wider shadow-2xl animate-bounce-subtle">
@@ -128,10 +163,13 @@ export const PublicLiveTracker: React.FC = () => {
                 style={{ backgroundColor: highBidderTeam?.primaryColor || '#a855f7' }}
               />
 
-              <div className="flex flex-col md:flex-row items-center md:items-start gap-6 lg:gap-8">
-                {/* Giant Player Avatar */}
-                <div className="relative shrink-0">
-                  <div className="w-40 h-40 md:w-52 md:h-52 rounded-3xl overflow-hidden border-4 border-slate-800 shadow-2xl bg-slate-800">
+              <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-6 lg:gap-8 relative z-10">
+                {/* Enlarged Projector Player Portrait on Left */}
+                <div className="relative shrink-0 mx-auto sm:mx-0">
+                  <div
+                    className="w-56 h-56 sm:w-64 sm:h-64 md:w-72 md:h-72 lg:w-80 lg:h-80 rounded-3xl overflow-hidden border-4 shadow-2xl bg-slate-800 transition-colors duration-500"
+                    style={{ borderColor: displayTeam?.primaryColor || '#334155' }}
+                  >
                     <img
                       src={currentPlayer.avatarUrl}
                       alt={currentPlayer.name}
@@ -145,111 +183,98 @@ export const PublicLiveTracker: React.FC = () => {
                   )}
                 </div>
 
-                {/* Player Profile & Stats */}
-                <div className="flex-1 text-center md:text-left">
-                  <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 mb-2">
-                    <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                {/* Player Profile & Location Side Panel */}
+                <div className="flex-1 flex flex-col justify-center text-center sm:text-left min-w-0">
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 mb-3">
+                    <span className="px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-purple-500/25 text-purple-200 border border-purple-400/50">
                       {currentPlayer.role}
                     </span>
-                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-300">
-                      {currentPlayer.country}
-                    </span>
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40">
-                      Lot #{currentPlayer.orderIndex}
-                    </span>
+                    {playerVillage && (
+                      <span className="px-4 py-1.5 rounded-full text-sm font-extrabold uppercase tracking-wide bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center gap-1.5">
+                        <MapPin className="w-4 h-4 shrink-0" />
+                        <span>{playerVillage}</span>
+                      </span>
+                    )}
                   </div>
 
-                  <h1 className="font-display font-black text-3xl md:text-5xl text-white tracking-wide">
+                  <h1 className="font-display font-black text-4xl sm:text-5xl xl:text-6xl text-white tracking-wide leading-tight uppercase break-words">
                     {currentPlayer.name}
                   </h1>
 
-                  <p className="text-sm text-slate-400 mt-1 italic flex items-center justify-center md:justify-start gap-1.5">
-                    <Award className="w-4 h-4 text-amber-400 shrink-0" />
-                    "{currentPlayer.stats.highlights}"
-                  </p>
-
-                  {/* Career Highlights Stats */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5">
-                    <div className="p-3 rounded-2xl bg-slate-800/60 border border-slate-800 text-center">
-                      <div className="text-[10px] uppercase font-bold text-slate-400">Matches</div>
-                      <div className="font-display text-lg font-black text-white">
-                        {currentPlayer.stats.matches}
-                      </div>
+                  {playerBioChips.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-4">
+                      {playerBioChips.map((chip, idx) => (
+                        <span
+                          key={idx}
+                          className="px-3.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-200"
+                        >
+                          {chip}
+                        </span>
+                      ))}
                     </div>
+                  )}
 
-                    {currentPlayer.stats.runs !== undefined && (
-                      <div className="p-3 rounded-2xl bg-slate-800/60 border border-slate-800 text-center">
-                        <div className="text-[10px] uppercase font-bold text-slate-400">Runs</div>
-                        <div className="font-display text-lg font-black text-emerald-400">
-                          {currentPlayer.stats.runs.toLocaleString()}
+                  {/* Only show non-zero cricket stats if available (never empty Matches 0) */}
+                  {((currentPlayer.stats.runs !== undefined && currentPlayer.stats.runs > 0) ||
+                    (currentPlayer.stats.wickets !== undefined && currentPlayer.stats.wickets > 0)) && (
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 mt-4">
+                      {currentPlayer.stats.runs !== undefined && currentPlayer.stats.runs > 0 && (
+                        <div className="px-4 py-2 rounded-2xl bg-slate-800/70 border border-slate-700 text-center">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">Runs</div>
+                          <div className="font-display text-lg font-black text-emerald-400">
+                            {currentPlayer.stats.runs.toLocaleString()}
+                          </div>
                         </div>
-                      </div>
-                    )}
-
-                    {currentPlayer.stats.strikeRate !== undefined && (
-                      <div className="p-3 rounded-2xl bg-slate-800/60 border border-slate-800 text-center">
-                        <div className="text-[10px] uppercase font-bold text-slate-400">SR</div>
-                        <div className="font-display text-lg font-black text-amber-400">
-                          {currentPlayer.stats.strikeRate}
+                      )}
+                      {currentPlayer.stats.wickets !== undefined && currentPlayer.stats.wickets > 0 && (
+                        <div className="px-4 py-2 rounded-2xl bg-slate-800/70 border border-slate-700 text-center">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">Wickets</div>
+                          <div className="font-display text-lg font-black text-sky-400">
+                            {currentPlayer.stats.wickets}
+                          </div>
                         </div>
-                      </div>
-                    )}
-
-                    {currentPlayer.stats.wickets !== undefined && (
-                      <div className="p-3 rounded-2xl bg-slate-800/60 border border-slate-800 text-center">
-                        <div className="text-[10px] uppercase font-bold text-slate-400">
-                          Wickets
-                        </div>
-                        <div className="font-display text-lg font-black text-sky-400">
-                          {currentPlayer.stats.wickets}
-                        </div>
-                      </div>
-                    )}
-
-                    {currentPlayer.stats.economy !== undefined && (
-                      <div className="p-3 rounded-2xl bg-slate-800/60 border border-slate-800 text-center">
-                        <div className="text-[10px] uppercase font-bold text-slate-400">
-                          Economy
-                        </div>
-                        <div className="font-display text-lg font-black text-teal-400">
-                          {currentPlayer.stats.economy}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Massive Stadium Price Callout */}
-              <div className="mt-8 pt-6 border-t border-slate-800/80 flex flex-col md:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-slate-950/60 border border-slate-800">
+              <div className="mt-7 pt-5 border-t border-slate-800/80 flex flex-col md:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-slate-950/70 border border-slate-800 relative z-10">
                 <div>
                   <div className="text-xs uppercase font-bold text-slate-400">Base Price</div>
-                  <div className="font-display font-extrabold text-xl text-slate-300">
+                  <div className="font-display font-extrabold text-2xl text-slate-200">
                     {formatCurrency(currentPlayer.basePrice)}
                   </div>
                 </div>
 
-                <div className="text-center md:text-right">
-                  <div className="text-xs uppercase font-extrabold text-amber-400 tracking-wider flex items-center justify-center md:justify-end gap-1.5">
-                    <TrendingUp className="w-4 h-4" /> HIGHEST ACTIVE BID
+                <div className="text-center">
+                  <div className="text-xs uppercase font-extrabold text-amber-400 tracking-wider flex items-center justify-center gap-1.5">
+                    <TrendingUp className="w-4 h-4" />
+                    {currentPlayer.status === 'SOLD' ? 'FINAL WINNING BID' : 'HIGHEST ACTIVE BID'}
                   </div>
-                  <div className="font-display font-black text-4xl md:text-5xl text-amber-300 tracking-tight">
+                  <div className="font-display font-black text-4xl md:text-5xl xl:text-6xl text-amber-300 tracking-tight">
                     {currentPlayer.currentBid > 0
                       ? formatCurrency(currentPlayer.currentBid)
                       : 'Awaiting Bids'}
                   </div>
                 </div>
 
-                {highBidderTeam && (
-                  <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-900 border border-slate-700 shadow-xl">
+                {displayTeam && (
+                  <div
+                    className="flex items-center gap-3 px-5 py-3 rounded-2xl bg-slate-900 border-2 shadow-xl"
+                    style={{ borderColor: displayTeam.primaryColor || '#10b981' }}
+                  >
                     <span
-                      className="w-4 h-4 rounded-full shadow-md"
-                      style={{ backgroundColor: highBidderTeam.primaryColor }}
+                      className="w-4 h-4 rounded-full shadow-md shrink-0"
+                      style={{ backgroundColor: displayTeam.primaryColor }}
                     />
                     <div className="text-left">
-                      <div className="text-[10px] uppercase font-bold text-slate-400">Leading</div>
-                      <div className="font-display font-black text-base text-white">
-                        {highBidderTeam.name}
+                      <div className="text-[11px] uppercase font-bold text-slate-400">
+                        {currentPlayer.status === 'SOLD' ? 'Sold To' : 'Leading'}
+                      </div>
+                      <div className="font-display font-black text-lg text-white">
+                        {displayTeam.name}
                       </div>
                     </div>
                   </div>
@@ -269,7 +294,8 @@ export const PublicLiveTracker: React.FC = () => {
           )}
 
           {/* Recent Sales Reel / Marquee */}
-          <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl backdrop-blur-md">
+          {(!isProjectorMode || displayedRecentSales.length > 0) && (
+            <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl backdrop-blur-md">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-amber-400" />
@@ -317,18 +343,24 @@ export const PublicLiveTracker: React.FC = () => {
                 ))}
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Right Col: Floor Status & Live Ticker */}
         <div className="space-y-6">
-          <CountdownTimer status={session.status} />
+          <CountdownTimer
+            status={session.status}
+            winningTeam={displayTeam}
+            priceLabel={currentPlayer && currentPlayer.currentBid > 0 ? formatCurrency(currentPlayer.currentBid) : undefined}
+          />
 
           <BiddingTicker bids={bidHistory} maxHeight="max-h-[440px]" />
         </div>
       </div>
 
       {/* Tournament Franchise Purse & Standings Leaderboard */}
+      {!isProjectorMode && (
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl backdrop-blur-md">
         <div className="flex items-center gap-2 mb-4">
           <Shield className="w-5 h-5 text-purple-400" />
@@ -379,8 +411,10 @@ export const PublicLiveTracker: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Complete Tournament Player Pool & Catalogue */}
+      {!isProjectorMode && (
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl backdrop-blur-md space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center gap-3">
@@ -515,6 +549,7 @@ export const PublicLiveTracker: React.FC = () => {
             })}
         </div>
       </div>
+      )}
     </div>
   );
 };
