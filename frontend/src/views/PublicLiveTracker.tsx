@@ -205,20 +205,20 @@ export const PublicLiveTracker: React.FC = () => {
       {/* Main Stadium Stage */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Center Player Spotlight & Escalating War */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 flex flex-col gap-6">
           {currentPlayer ? (
-            <div className="relative overflow-hidden rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl p-6 lg:p-8 backdrop-blur-xl">
+            <div className="flex-1 flex flex-col justify-between relative overflow-hidden rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl p-6 lg:p-8 backdrop-blur-xl">
               {/* Dynamic Franchise Colored Ambient Light */}
               <div
                 className="absolute -right-20 -top-20 w-96 h-96 rounded-full blur-3xl opacity-20 pointer-events-none transition-all duration-700"
                 style={{ backgroundColor: highBidderTeam?.primaryColor || '#a855f7' }}
               />
 
-              <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-6 lg:gap-8 relative z-10">
-                {/* Enlarged Projector Player Portrait on Left */}
+              <div className="flex-1 flex flex-col sm:flex-row items-center gap-6 lg:gap-8 relative z-10 my-auto">
+                {/* Enlarged Projector Player Portrait on Left (+20% bigger: 384px on lg+) */}
                 <div className="relative shrink-0 mx-auto sm:mx-0">
                   <div
-                    className="w-56 h-56 sm:w-64 sm:h-64 md:w-72 md:h-72 lg:w-80 lg:h-80 rounded-3xl overflow-hidden border-4 shadow-2xl bg-slate-800 transition-colors duration-500"
+                    className="w-64 h-64 sm:w-80 sm:h-80 md:w-[345px] md:h-[345px] lg:w-96 lg:h-96 rounded-3xl overflow-hidden border-4 shadow-2xl bg-slate-800 transition-colors duration-500"
                     style={{ borderColor: displayTeam?.primaryColor || '#334155' }}
                   >
                     <img
@@ -248,7 +248,7 @@ export const PublicLiveTracker: React.FC = () => {
                     )}
                   </div>
 
-                  <h1 className="font-display font-black text-4xl sm:text-5xl xl:text-6xl text-white tracking-wide leading-tight uppercase break-words">
+                  <h1 className="font-display font-black text-2xl sm:text-3xl xl:text-[42px] text-white tracking-wide leading-tight uppercase break-words">
                     {currentPlayer.name}
                   </h1>
 
@@ -290,8 +290,9 @@ export const PublicLiveTracker: React.FC = () => {
                 </div>
               </div>
 
-              {/* Massive Stadium Price Callout */}
-              <div className="mt-7 pt-5 border-t border-slate-800/80 flex flex-col md:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-slate-950/70 border border-slate-800 relative z-10">
+              {/* Massive Stadium Price Callout anchored cleanly toward bottom */}
+              <div className="mt-auto pt-8">
+                <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-slate-950/75 border border-slate-800 relative z-10">
                 <div>
                   <div className="text-xs uppercase font-bold text-slate-400">Base Price</div>
                   <div className="font-display font-extrabold text-2xl text-slate-200">
@@ -330,6 +331,7 @@ export const PublicLiveTracker: React.FC = () => {
                     </div>
                   </div>
                 )}
+                </div>
               </div>
             </div>
           ) : (
