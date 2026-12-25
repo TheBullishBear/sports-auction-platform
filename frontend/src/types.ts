@@ -83,10 +83,16 @@ export interface BidLedgerEntry {
   serverLatencyMs?: number;
 }
 
+export interface BidIncrementSlab {
+  upTo: number | null;
+  increment: number;
+}
+
 export interface TournamentAuctionConfig {
   minBasePrice: number;
   maxPursePerTeam: number;
   totalPlayersPerTeam: number;
+  incrementSlabs?: BidIncrementSlab[];
 }
 
 export interface AuctionSession {

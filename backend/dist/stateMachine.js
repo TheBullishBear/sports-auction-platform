@@ -35,9 +35,15 @@ class AuctionStateMachine {
         const rawCurrentPlayer = session.currentPlayerId ? this.db.getPlayer(session.currentPlayerId) || null : null;
         const currentPlayer = rawCurrentPlayer ? this.toLightweightPlayer(rawCurrentPlayer) : null;
         const currentHighBid = session.lastHighBid;
-        const nextMinimumBid = currentPlayer ? rulesEngine_1.BidRulesEngine.calculateNextMinimumBid(currentPlayer) : 0;
+        const playerTournamentId = currentPlayer?.tournamentId || session.activeTournamentId;
+        const activeSlabs = playerTournamentId
+            ? this.db.getTournamentConfig(playerTournamentId).incrementSlabs
+            : undefined;
+        const nextMinimumBid = currentPlayer
+            ? rulesEngine_1.BidRulesEngine.calculateNextMinimumBid(currentPlayer, activeSlabs)
+            : 0;
         const nextIncrement = currentPlayer
-            ? rulesEngine_1.BidRulesEngine.calculateIncrement(currentPlayer.currentBid, currentPlayer.basePrice)
+            ? rulesEngine_1.BidRulesEngine.calculateIncrement(currentPlayer.currentBid, currentPlayer.basePrice, activeSlabs)
             : 0;
         const bidHistory = currentPlayer ? this.db.getBidsForPlayer(currentPlayer.id) : [];
         return {
@@ -871,6 +877,27 @@ class AuctionStateMachine {
             message: `Total players per team set to ${slots} players${applyToAll ? ` (${result.count} teams updated)` : ''}.`,
             totalPlayersPerTeam: result.totalPlayersPerTeam,
             affectedCount: result.count,
+        };
+    }
+    // Action 12B: Set bid increment slabs per tournament
+    setIncrementSlabs(slabs, tournamentId) {
+        if (!Array.isArray(slabs) ||
+            !slabs.some((s) => s && Number(s.increment) > 0)) {
+            return {
+                success: false,
+                message: 'At least one increment slab with a positive increment step is required.',
+                incrementSlabs: [],
+                tournamentId: tournamentId || '',
+            };
+        }
+        const result = this.db.setIncrementSlabs(slabs, tournamentId);
+        this.notifyStateChange();
+        const firstStep = rulesEngine_1.BidRulesEngine.formatINR(result.incrementSlabs[0].increment);
+        return {
+            success: true,
+            message: `Saved ${result.incrementSlabs.length} bid increment slab(s) starting at +${firstStep}.`,
+            incrementSlabs: result.incrementSlabs,
+            tournamentId: result.tournamentId,
         };
     }
     // Action 13: Toggle player registration open/closed

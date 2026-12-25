@@ -195,6 +195,12 @@ app.post('/api/settings/total-players', async (req, res) => {
     await pgStore.flushWrites();
     res.json(result);
 });
+app.post('/api/settings/increment-slabs', async (req, res) => {
+    const { slabs, tournamentId } = req.body || {};
+    const result = stateMachine.setIncrementSlabs(slabs, tournamentId);
+    await pgStore.flushWrites();
+    res.json(result);
+});
 app.post('/api/settings/registration', async (req, res) => {
     const isOpen = req.body?.isOpen !== false;
     const result = stateMachine.setRegistrationOpen(isOpen);
@@ -422,6 +428,12 @@ io.on('connection', (socket) => {
     });
     socket.on('auctioneer:set_total_players', async (data, callback) => {
         const res = stateMachine.setTotalPlayersPerTeam(data.slots, data.applyToAll !== false, data.tournamentId);
+        await pgStore.flushWrites();
+        if (callback)
+            callback(res);
+    });
+    socket.on('auctioneer:set_increment_slabs', async (data, callback) => {
+        const res = stateMachine.setIncrementSlabs(data?.slabs, data?.tournamentId);
         await pgStore.flushWrites();
         if (callback)
             callback(res);

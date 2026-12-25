@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { Player, Team, BidLedgerEntry, AuctionSession, TournamentAuctionConfig } from './types';
+import { Player, Team, BidLedgerEntry, AuctionSession, TournamentAuctionConfig, BidIncrementSlab } from './types';
+import { BidRulesEngine, DEFAULT_INCREMENT_SLABS } from './rulesEngine';
 import { PgStore } from './pgStore';
 
 // Mutex / Concurrency Lock for Row-Level atomic operations
@@ -128,11 +129,20 @@ export class DatabaseManager {
   public getTournamentConfig(tournamentId?: string): TournamentAuctionConfig {
     const tid = (tournamentId || this.session.activeTournamentId || '').trim();
     const cfg = tid ? this.session.tournamentConfigs?.[tid] : undefined;
-    if (cfg) return { ...cfg };
+    if (cfg) {
+      return {
+        ...cfg,
+        incrementSlabs:
+          cfg.incrementSlabs && cfg.incrementSlabs.length > 0
+            ? cfg.incrementSlabs.map((s) => ({ ...s }))
+            : DEFAULT_INCREMENT_SLABS.map((s) => ({ ...s })),
+      };
+    }
     return {
       minBasePrice: this.session.minBasePrice || 20000000,
       maxPursePerTeam: this.session.maxPursePerTeam || 1000000000,
       totalPlayersPerTeam: this.session.totalPlayersPerTeam || 11,
+      incrementSlabs: DEFAULT_INCREMENT_SLABS.map((s) => ({ ...s })),
     };
   }
 
@@ -188,13 +198,20 @@ export class DatabaseManager {
       }
     }
 
-    // 2. Ensure per-tournament configs exist
+    // 2. Ensure per-tournament configs exist (and backfill default increment slabs if absent)
     for (const tid of tournamentIds) {
       if (!this.session.tournamentConfigs[tid]) {
         this.session.tournamentConfigs[tid] = {
           minBasePrice: this.session.minBasePrice || 2000000,
           maxPursePerTeam: this.session.maxPursePerTeam || 1000000000,
           totalPlayersPerTeam: this.session.totalPlayersPerTeam || 10,
+          incrementSlabs: DEFAULT_INCREMENT_SLABS.map((s) => ({ ...s })),
+        };
+        sessionChanged = true;
+      } else if (!this.session.tournamentConfigs[tid].incrementSlabs?.length) {
+        this.session.tournamentConfigs[tid] = {
+          ...this.session.tournamentConfigs[tid],
+          incrementSlabs: DEFAULT_INCREMENT_SLABS.map((s) => ({ ...s })),
         };
         sessionChanged = true;
       }
@@ -385,6 +402,19 @@ export class DatabaseManager {
     }
     this.persistSession();
     return { count, totalPlayersPerTeam: slots };
+  }
+
+  public setIncrementSlabs(
+    slabs: BidIncrementSlab[],
+    tournamentId?: string
+  ): { incrementSlabs: BidIncrementSlab[]; tournamentId: string } {
+    const tid = (tournamentId || this.session.activeTournamentId || '').trim();
+    const normalized = BidRulesEngine.normalizeSlabs(slabs);
+    if (tid) {
+      this.upsertTournamentConfig(tid, { incrementSlabs: normalized });
+    }
+    this.persistSession();
+    return { incrementSlabs: normalized, tournamentId: tid };
   }
 
   public setRegistrationOpen(isOpen: boolean): boolean {

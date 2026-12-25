@@ -83,10 +83,16 @@ export interface BidLedgerEntry {
   serverLatencyMs?: number;
 }
 
+export interface BidIncrementSlab {
+  upTo: number | null; // Exclusive upper bound (applies when currentBid < upTo); null means no upper limit
+  increment: number;   // Increment added per bid within this price slab
+}
+
 export interface TournamentAuctionConfig {
   minBasePrice: number;
   maxPursePerTeam: number;
   totalPlayersPerTeam: number;
+  incrementSlabs?: BidIncrementSlab[];
 }
 
 export interface AuctionSession {

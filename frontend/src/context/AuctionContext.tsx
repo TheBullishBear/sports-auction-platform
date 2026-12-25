@@ -6,6 +6,7 @@ import {
   BidLedgerEntry,
   Team,
   Player,
+  BidIncrementSlab,
 } from '../types';
 
 import { ParsedCsvPlayerRow } from '../utils/csvExport';
@@ -117,6 +118,10 @@ interface AuctionContextType {
     applyToAll?: boolean,
     tournamentId?: string
   ) => Promise<{ success: boolean; message: string; totalPlayersPerTeam: number; affectedCount: number }>;
+  setIncrementSlabs: (
+    slabs: BidIncrementSlab[],
+    tournamentId?: string
+  ) => Promise<{ success: boolean; message: string; incrementSlabs?: BidIncrementSlab[]; tournamentId?: string }>;
   setRegistrationOpen: (
     isOpen: boolean
   ) => Promise<{ success: boolean; isRegistrationOpen: boolean; message: string }>;
@@ -693,6 +698,32 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const setIncrementSlabs = useCallback(
+    async (slabs: BidIncrementSlab[], tournamentId?: string) => {
+      if (socketRef.current?.connected) {
+        return new Promise<{
+          success: boolean;
+          message: string;
+          incrementSlabs?: BidIncrementSlab[];
+          tournamentId?: string;
+        }>((resolve) => {
+          socketRef.current?.emit('auctioneer:set_increment_slabs', { slabs, tournamentId }, resolve);
+        });
+      }
+      try {
+        const res = await fetch(`${getApiBase()}/api/settings/increment-slabs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slabs, tournamentId }),
+        });
+        return await res.json();
+      } catch (err: any) {
+        return { success: false, message: err?.message || 'Unable to update increment slabs.' };
+      }
+    },
+    []
+  );
+
   const setRegistrationOpen = useCallback(async (isOpen: boolean) => {
     const applyLocalFlag = (nextOpen: boolean) => {
       setSnapshot((prev) =>
@@ -768,6 +799,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCommonMinBasePrice,
         setMaxPursePerTeam,
         setTotalPlayersPerTeam,
+        setIncrementSlabs,
         setRegistrationOpen,
         formatCurrency,
         isAdmin,

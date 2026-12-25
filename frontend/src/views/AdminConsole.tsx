@@ -46,7 +46,7 @@ import {
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
-import { Player, Team } from '../types';
+import { Player, Team, BidIncrementSlab } from '../types';
 import { PlayerHeroCard } from '../components/PlayerHeroCard';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
@@ -79,6 +79,7 @@ export const AdminConsole: React.FC = () => {
     setCommonMinBasePrice,
     setMaxPursePerTeam,
     setTotalPlayersPerTeam,
+    setIncrementSlabs,
     setRegistrationOpen,
     formatCurrency,
     setIsAdmin,
@@ -114,6 +115,14 @@ export const AdminConsole: React.FC = () => {
   const [applyPlayersToAll, setApplyPlayersToAll] = useState<boolean>(true);
   const [isApplyingTotalPlayers, setIsApplyingTotalPlayers] = useState<boolean>(false);
   const [isTotalPlayersModalOpen, setIsTotalPlayersModalOpen] = useState<boolean>(false);
+
+  // Bid Increment Slabs State
+  const [isSlabsModalOpen, setIsSlabsModalOpen] = useState<boolean>(false);
+  const [slabsTargetTournamentId, setSlabsTargetTournamentId] = useState<string>('');
+  const [draftBoundedSlabs, setDraftBoundedSlabs] = useState<Array<{ upTo: number; increment: number }>>([]);
+  const [draftFinalIncrement, setDraftFinalIncrement] = useState<number>(50000);
+  const [isSavingSlabs, setIsSavingSlabs] = useState<boolean>(false);
+  const [slabsError, setSlabsError] = useState<string | null>(null);
 
   // Editing Teams & Players State
   const [isEditingTeams, setIsEditingTeams] = useState<boolean>(false);
@@ -357,6 +366,19 @@ export const AdminConsole: React.FC = () => {
   const activeMinBasePrice = activeConfig?.minBasePrice ?? session.minBasePrice ?? 20000000;
   const activeMaxPurse = activeConfig?.maxPursePerTeam ?? session.maxPursePerTeam ?? 1000000000;
   const activeTotalPlayers = activeConfig?.totalPlayersPerTeam ?? session.totalPlayersPerTeam ?? 11;
+  const defaultSlabsFallback: BidIncrementSlab[] = [
+    { upTo: 100000, increment: 10000 },
+    { upTo: 500000, increment: 50000 },
+    { upTo: 1000000, increment: 100000 },
+    { upTo: 10000000, increment: 1000000 },
+    { upTo: 50000000, increment: 2500000 },
+    { upTo: 100000000, increment: 5000000 },
+    { upTo: null, increment: 10000000 },
+  ];
+  const activeIncrementSlabs: BidIncrementSlab[] =
+    activeConfig?.incrementSlabs && activeConfig.incrementSlabs.length > 0
+      ? activeConfig.incrementSlabs
+      : defaultSlabsFallback;
   const activeTournamentTeams = teams.filter(
     (t) => !t.tournamentId || t.tournamentId === activeAuctionTournamentId
   );
@@ -733,6 +755,79 @@ export const AdminConsole: React.FC = () => {
     setIsTotalPlayersModalOpen(false);
   };
 
+  const loadSlabsIntoDraft = (tid: string) => {
+    const cfg = snapshot?.session.tournamentConfigs?.[tid];
+    const sourceSlabs =
+      cfg?.incrementSlabs && cfg.incrementSlabs.length > 0
+        ? cfg.incrementSlabs
+        : defaultSlabsFallback;
+    const bounded = sourceSlabs
+      .filter((s) => s.upTo !== null && s.upTo !== undefined && Number(s.upTo) > 0)
+      .map((s) => ({ upTo: Number(s.upTo), increment: Number(s.increment) }))
+      .sort((a, b) => a.upTo - b.upTo);
+    const unlimited = sourceSlabs.find((s) => s.upTo === null || s.upTo === undefined);
+    setDraftBoundedSlabs(bounded);
+    setDraftFinalIncrement(unlimited ? Number(unlimited.increment) : bounded[bounded.length - 1]?.increment || 50000);
+    setSlabsError(null);
+  };
+
+  const openSlabsModal = (preferredTournamentId?: string) => {
+    const tid = preferredTournamentId || activeAuctionTournamentId;
+    setSlabsTargetTournamentId(tid);
+    loadSlabsIntoDraft(tid);
+    setIsSlabsModalOpen(true);
+  };
+
+  const handleApplySlabPreset = async (slabs: BidIncrementSlab[], tournamentId: string = activeAuctionTournamentId) => {
+    setIsSavingSlabs(true);
+    const res = await setIncrementSlabs(slabs, tournamentId);
+    setIsSavingSlabs(false);
+    showFeedback(res.message);
+  };
+
+  const handleSaveIncrementSlabs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSlabsError(null);
+
+    let prevBound = 0;
+    for (let i = 0; i < draftBoundedSlabs.length; i++) {
+      const row = draftBoundedSlabs[i];
+      if (!row.upTo || row.upTo <= 0) {
+        setSlabsError(`Row ${i + 1}: Upper threshold ("Up To") must be greater than ₹0.`);
+        return;
+      }
+      if (row.upTo <= prevBound) {
+        setSlabsError(`Row ${i + 1}: Upper threshold (${formatCurrency(row.upTo)}) must be higher than previous threshold (${formatCurrency(prevBound)}).`);
+        return;
+      }
+      if (!row.increment || row.increment <= 0) {
+        setSlabsError(`Row ${i + 1}: Bid increment must be greater than ₹0.`);
+        return;
+      }
+      prevBound = row.upTo;
+    }
+
+    if (!draftFinalIncrement || draftFinalIncrement <= 0) {
+      setSlabsError('Final catch-all bid increment must be greater than ₹0.');
+      return;
+    }
+
+    const payload: BidIncrementSlab[] = [
+      ...draftBoundedSlabs.map((r) => ({ upTo: Math.round(Number(r.upTo)), increment: Math.round(Number(r.increment)) })),
+      { upTo: null, increment: Math.round(Number(draftFinalIncrement)) },
+    ];
+
+    setIsSavingSlabs(true);
+    const res = await setIncrementSlabs(payload, slabsTargetTournamentId || activeAuctionTournamentId);
+    setIsSavingSlabs(false);
+    if (!res.success) {
+      setSlabsError(res.message || 'Failed to save increment slabs.');
+      return;
+    }
+    showFeedback(res.message);
+    setIsSlabsModalOpen(false);
+  };
+
   const handleCreatePlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlayerName.trim()) {
@@ -969,6 +1064,19 @@ export const AdminConsole: React.FC = () => {
             </span>
           </button>
 
+          {/* Bid Increment Slabs Config Button */}
+          <button
+            onClick={() => openSlabsModal(activeAuctionTournamentId)}
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+            title="Configure Bid Increment Slab Rules for Active Tournament"
+          >
+            <Coins className="w-3.5 h-3.5 text-purple-400" />
+            <span className="hidden sm:inline">Slabs:</span>
+            <span className="font-mono font-black text-white">
+              +{formatCurrency(activeIncrementSlabs[0]?.increment || 10000)}
+            </span>
+          </button>
+
           {/* Registration ON/OFF Toggle */}
           <button
             type="button"
@@ -1103,8 +1211,8 @@ export const AdminConsole: React.FC = () => {
         </div>
       )}
 
-      {/* Tournament Control Banners: Minimum Base Price, Maximum Purse & Total Players per Team */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* Tournament Control Banners: Minimum Base Price, Maximum Purse, Squad Cap & Bid Increment Slabs */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Banner 1: Tournament Common Minimum Base Price */}
         <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 border border-amber-500/20 shadow-xl flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -1302,6 +1410,90 @@ export const AdminConsole: React.FC = () => {
             >
               <Sliders className="w-3.5 h-3.5 text-sky-400" />
               <span>Custom...</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Banner 4: Per-Tournament Bid Increment Slabs */}
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-purple-950/30 border border-purple-500/20 shadow-xl flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/30 flex items-center justify-center shrink-0">
+              <Coins className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-display font-extrabold text-sm text-white">
+                  Bid Increment Slabs
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 text-xs font-mono font-black">
+                  {activeIncrementSlabs.length} {activeIncrementSlabs.length === 1 ? 'Rule' : 'Slabs'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {activeIncrementSlabs
+                  .slice(0, 2)
+                  .map((s) =>
+                    s.upTo === null
+                      ? `Above: +${formatCurrency(s.increment)}`
+                      : `<${formatCurrency(s.upTo)}: +${formatCurrency(s.increment)}`
+                  )
+                  .join(' • ')}
+                {activeIncrementSlabs.length > 2 ? ` • (+${activeIncrementSlabs.length - 2} more)` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700">
+              <button
+                type="button"
+                onClick={() =>
+                  handleApplySlabPreset([{ upTo: null, increment: 10000 }])
+                }
+                disabled={isSavingSlabs}
+                className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-slate-300 hover:text-white hover:bg-purple-500/30 transition-all cursor-pointer"
+                title="Always increment by +₹10,000 for all bids"
+              >
+                +₹10K Flat
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleApplySlabPreset([
+                    { upTo: 100000, increment: 10000 },
+                    { upTo: 500000, increment: 25000 },
+                    { upTo: null, increment: 50000 },
+                  ])
+                }
+                disabled={isSavingSlabs}
+                className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-slate-300 hover:text-white hover:bg-purple-500/30 transition-all cursor-pointer"
+                title="< ₹1L: +10K | ₹1L–5L: +25K | ₹5L+: +50K"
+              >
+                10K→25K→50K
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleApplySlabPreset([
+                    { upTo: 100000, increment: 10000 },
+                    { upTo: null, increment: 50000 },
+                  ])
+                }
+                disabled={isSavingSlabs}
+                className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-slate-300 hover:text-white hover:bg-purple-500/30 transition-all cursor-pointer"
+                title="< ₹1L: +10K | ₹1L & above: +50K"
+              >
+                10K→50K
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openSlabsModal(activeAuctionTournamentId)}
+              className="px-3 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-200 text-xs font-bold transition-colors flex items-center gap-1 shadow-sm cursor-pointer"
+            >
+              <Sliders className="w-3.5 h-3.5 text-purple-300" />
+              <span>Edit Slabs...</span>
             </button>
           </div>
         </div>
@@ -3794,6 +3986,300 @@ export const AdminConsole: React.FC = () => {
         onClose={() => setViewingTeamId(null)}
         onFeedback={showFeedback}
       />
+
+      {/* Modal 7: Per-Tournament Bid Increment Slab Rules */}
+      {isSlabsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
+          <div className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-purple-500/40 shadow-2xl p-6 relative max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between pb-4 border-b border-slate-800 gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-500/20 border border-purple-500/40 text-purple-400 flex items-center justify-center shrink-0">
+                  <Coins className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display font-black text-lg text-white">
+                    Bid Increment Slab Rules
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Set custom bid step increases by price range for each tournament
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSlabsModalOpen(false)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveIncrementSlabs} className="overflow-y-auto py-4 space-y-5 flex-1 pr-1">
+              {/* Tournament Selector */}
+              {tournaments.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Select Tournament to Configure
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {tournaments.map((t) => {
+                      const isSel = t.id === (slabsTargetTournamentId || activeAuctionTournamentId);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setSlabsTargetTournamentId(t.id);
+                            loadSlabsIntoDraft(t.id);
+                          }}
+                          className={`px-3.5 py-2 rounded-xl border text-xs font-display font-bold transition-all cursor-pointer ${
+                            isSel
+                              ? 'bg-purple-500/25 border-purple-400 text-white shadow-sm'
+                              : 'bg-slate-800/70 border-slate-700 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {formatTournamentName(t.name)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Quick Presets */}
+              <div className="p-3.5 rounded-2xl bg-slate-800/50 border border-slate-700/70 space-y-2">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-purple-300">
+                  Quick Presets
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftBoundedSlabs([]);
+                      setDraftFinalIncrement(10000);
+                      setSlabsError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-purple-500/25 border border-slate-700 hover:border-purple-400/50 text-xs font-bold text-slate-200 transition-all cursor-pointer"
+                  >
+                    ₹10,000 Flat (All Bids)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftBoundedSlabs([
+                        { upTo: 100000, increment: 10000 },
+                      ]);
+                      setDraftFinalIncrement(25000);
+                      setSlabsError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-purple-500/25 border border-slate-700 hover:border-purple-400/50 text-xs font-bold text-slate-200 transition-all cursor-pointer"
+                  >
+                    &lt;₹1L: +₹10K • ₹1L+: +₹25K
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftBoundedSlabs([
+                        { upTo: 100000, increment: 10000 },
+                        { upTo: 500000, increment: 25000 },
+                      ]);
+                      setDraftFinalIncrement(50000);
+                      setSlabsError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-purple-500/25 border border-slate-700 hover:border-purple-400/50 text-xs font-bold text-slate-200 transition-all cursor-pointer"
+                  >
+                    &lt;₹1L: +₹10K • ₹1L–5L: +₹25K • ₹5L+: +₹50K
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftBoundedSlabs([
+                        { upTo: 100000, increment: 10000 },
+                      ]);
+                      setDraftFinalIncrement(50000);
+                      setSlabsError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-purple-500/25 border border-slate-700 hover:border-purple-400/50 text-xs font-bold text-slate-200 transition-all cursor-pointer"
+                  >
+                    &lt;₹1L: +₹10K • ₹1L+: +₹50K
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftBoundedSlabs(
+                        defaultSlabsFallback
+                          .filter((s) => s.upTo !== null)
+                          .map((s) => ({ upTo: s.upTo as number, increment: s.increment }))
+                      );
+                      setDraftFinalIncrement(10000000);
+                      setSlabsError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-purple-500/25 border border-slate-700 hover:border-purple-400/50 text-xs font-bold text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
+                  >
+                    Restore System Defaults
+                  </button>
+                </div>
+              </div>
+
+              {/* Slab Rows Editor */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Price Range Tiers
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lastBound = draftBoundedSlabs[draftBoundedSlabs.length - 1]?.upTo || 0;
+                      const nextBound = lastBound === 0 ? 100000 : lastBound + 100000;
+                      const nextStep = draftBoundedSlabs[draftBoundedSlabs.length - 1]?.increment || 10000;
+                      setDraftBoundedSlabs((prev) => [...prev, { upTo: nextBound, increment: nextStep }]);
+                      setSlabsError(null);
+                    }}
+                    className="flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Slab Tier</span>
+                  </button>
+                </div>
+
+                {draftBoundedSlabs.map((row, idx) => {
+                  const lowerBound = idx === 0 ? 0 : draftBoundedSlabs[idx - 1].upTo;
+                  return (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-2xl bg-slate-800/50 border border-slate-700/80"
+                    >
+                      <div className="sm:col-span-3">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                          Range #{idx + 1}
+                        </span>
+                        <span className="text-xs font-mono font-bold text-slate-200">
+                          {formatCurrency(lowerBound)} →
+                        </span>
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1">
+                          When Bid Is Below (&lt; INR)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step="any"
+                          value={row.upTo}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setDraftBoundedSlabs((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, upTo: val } : item))
+                            );
+                          }}
+                          className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-xs font-bold focus:outline-none focus:border-purple-400"
+                        />
+                        <span className="text-[10px] text-purple-300 font-mono">
+                          &lt; {formatCurrency(Number(row.upTo) || 0)}
+                        </span>
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <label className="block text-[10px] uppercase font-bold text-emerald-400 mb-1">
+                          Increase Bid By (+ INR)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step="any"
+                          value={row.increment}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setDraftBoundedSlabs((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, increment: val } : item))
+                            );
+                          }}
+                          className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-xs font-bold focus:outline-none focus:border-emerald-400"
+                        />
+                        <span className="text-[10px] text-emerald-400 font-mono">
+                          +{formatCurrency(Number(row.increment) || 0)}
+                        </span>
+                      </div>
+
+                      <div className="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftBoundedSlabs((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          title="Remove this price tier"
+                          className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 transition-all cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Final Unlimited Catch-All Tier */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-2xl bg-purple-950/25 border border-purple-500/40">
+                  <div className="sm:col-span-7">
+                    <span className="text-[10px] uppercase font-bold text-purple-300 block">
+                      Final Tier (All Higher Bids)
+                    </span>
+                    <span className="text-xs font-mono font-bold text-white">
+                      {draftBoundedSlabs.length > 0
+                        ? `${formatCurrency(draftBoundedSlabs[draftBoundedSlabs.length - 1].upTo)} & Above`
+                        : 'All Bid Amounts (Flat Increment)'}
+                    </span>
+                  </div>
+
+                  <div className="sm:col-span-5">
+                    <label className="block text-[10px] uppercase font-bold text-emerald-400 mb-1">
+                      Increase Bid By (+ INR)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      step="any"
+                      value={draftFinalIncrement}
+                      onChange={(e) => setDraftFinalIncrement(Number(e.target.value))}
+                      className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-xs font-bold focus:outline-none focus:border-emerald-400"
+                    />
+                    <span className="text-[10px] text-emerald-400 font-mono">
+                      +{formatCurrency(Number(draftFinalIncrement) || 0)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {slabsError && (
+                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 font-semibold">
+                  {slabsError}
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsSlabsModalOpen(false)}
+                  disabled={isSavingSlabs}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingSlabs}
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white text-xs font-display font-black uppercase tracking-wider shadow-lg shadow-purple-500/25 disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{isSavingSlabs ? 'Saving...' : 'Save Slab Rules'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
