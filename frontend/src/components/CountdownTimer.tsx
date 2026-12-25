@@ -100,10 +100,18 @@ export const CountdownTimer: React.FC<CountdownTimerProps> = ({ status, winningT
             className="mt-2.5 inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl border-2 bg-slate-950/80 shadow-xl"
             style={{ borderColor: winningTeam.primaryColor || '#10b981' }}
           >
-            <span
-              className="w-3.5 h-3.5 rounded-full shrink-0"
-              style={{ backgroundColor: winningTeam.primaryColor || '#10b981' }}
-            />
+            {winningTeam.logo ? (
+              <img
+                src={winningTeam.logo}
+                alt={winningTeam.name}
+                className="w-7 h-7 rounded-lg object-contain bg-white/10 p-0.5 shrink-0"
+              />
+            ) : (
+              <span
+                className="w-4 h-4 rounded-full shrink-0"
+                style={{ backgroundColor: winningTeam.primaryColor || '#10b981' }}
+              />
+            )}
             <span className="font-display font-black text-xl text-white tracking-wide">
               {winningTeam.name}
             </span>

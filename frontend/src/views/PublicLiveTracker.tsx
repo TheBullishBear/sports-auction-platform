@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
 import {
   Tv,
   TrendingUp,
@@ -17,9 +18,12 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  ArrowRight,
+  Gavel,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
+import { Player, Team } from '../types';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
 import { formatTournamentName } from '../utils/tournamentUtils';
@@ -31,11 +35,58 @@ export const PublicLiveTracker: React.FC = () => {
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
   const [isProjectorMode, setIsProjectorMode] = useState<boolean>(false);
+  const [soldCelebration, setSoldCelebration] = useState<{
+    player: Player;
+    team: Team;
+    price: number;
+  } | null>(null);
+  const prevStatusRef = useRef<string | null>(null);
 
   useEffect(() => {
     const activeId = snapshot?.session.activeTournamentId || tournaments[0]?.id || 'rajhans-cup-2027-male';
     setSelectedTournamentId(activeId);
   }, [snapshot?.session.activeTournamentId, tournaments]);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const status = snapshot.session.status;
+    if (prevStatusRef.current === null) {
+      prevStatusRef.current = status;
+      return;
+    }
+
+    if (status === 'SOLD' && prevStatusRef.current !== 'SOLD' && snapshot.currentPlayer) {
+      const winnerId = snapshot.currentPlayer.winningTeamId || snapshot.currentPlayer.currentHighBidderId;
+      const winningTeam = snapshot.teams.find((t) => t.id === winnerId) || null;
+      if (winningTeam) {
+        const finalPrice = snapshot.currentPlayer.soldPrice ?? snapshot.currentPlayer.currentBid;
+        setSoldCelebration({
+          player: snapshot.currentPlayer,
+          team: winningTeam,
+          price: finalPrice,
+        });
+        try {
+          confetti({
+            particleCount: 150,
+            spread: 95,
+            origin: { y: 0.55 },
+            colors: [winningTeam.primaryColor || '#10b981', '#fbbf24', '#ffffff'],
+          });
+        } catch {
+          // Optional confetti
+        }
+      }
+    }
+    prevStatusRef.current = status;
+  }, [snapshot]);
+
+  useEffect(() => {
+    if (!soldCelebration) return;
+    const timer = setTimeout(() => {
+      setSoldCelebration(null);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [soldCelebration]);
 
   if (!snapshot) {
     return (
@@ -549,6 +600,108 @@ export const PublicLiveTracker: React.FC = () => {
             })}
         </div>
       </div>
+      )}
+
+      {/* 2-Second SOLD Celebration Spotlight Overlay */}
+      {soldCelebration && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-slate-950/85 backdrop-blur-md animate-fade-in">
+          <div
+            className="relative w-full max-w-5xl rounded-3xl p-6 sm:p-10 bg-slate-900 border-4 shadow-2xl overflow-hidden"
+            style={{
+              borderColor: soldCelebration.team.primaryColor || '#10b981',
+              boxShadow: `0 0 80px ${soldCelebration.team.primaryColor || '#10b981'}55`,
+            }}
+          >
+            {/* Team-colored ambient celebration glow */}
+            <div
+              className="absolute -left-24 -top-24 w-80 h-80 rounded-full blur-3xl opacity-30 pointer-events-none"
+              style={{ backgroundColor: soldCelebration.team.primaryColor || '#10b981' }}
+            />
+            <div
+              className="absolute -right-24 -bottom-24 w-80 h-80 rounded-full blur-3xl opacity-30 pointer-events-none"
+              style={{ backgroundColor: '#fbbf24' }}
+            />
+
+            {/* Top Celebration Ribbon */}
+            <div className="relative z-10 flex items-center justify-center gap-3 mb-8">
+              <div
+                className="inline-flex items-center gap-2.5 px-5 py-2 rounded-full border text-sm sm:text-base font-display font-black uppercase tracking-widest shadow-lg animate-bounce-subtle"
+                style={{
+                  backgroundColor: `${soldCelebration.team.primaryColor || '#10b981'}33`,
+                  borderColor: soldCelebration.team.primaryColor || '#10b981',
+                  color: '#ffffff',
+                }}
+              >
+                <Gavel className="w-5 h-5 text-amber-300" />
+                <span>HAMMER DOWN • OFFICIALLY SOLD!</span>
+              </div>
+            </div>
+
+            {/* 3-Step Visual Spotlight: Player Photo -> SOLD FOR Price -> Team Logo & Name */}
+            <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-8">
+              {/* Step 1: Player Photo & Identity */}
+              <div className="flex flex-col items-center text-center">
+                <div
+                  className="w-40 h-40 sm:w-52 sm:h-52 rounded-3xl overflow-hidden border-4 shadow-2xl bg-slate-800"
+                  style={{ borderColor: '#fbbf24' }}
+                >
+                  <img
+                    src={soldCelebration.player.avatarUrl}
+                    alt={soldCelebration.player.name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <h2 className="font-display font-black text-2xl sm:text-3xl text-white uppercase mt-3 tracking-wide">
+                  {soldCelebration.player.name}
+                </h2>
+                <span className="text-xs font-bold uppercase tracking-wider text-purple-300 mt-0.5">
+                  {soldCelebration.player.role}
+                  {soldCelebration.player.villageName ? ` • ${soldCelebration.player.villageName}` : ''}
+                </span>
+              </div>
+
+              {/* Step 2: Arrow & SOLD FOR Price */}
+              <div className="flex flex-col items-center text-center px-4 py-5 rounded-3xl bg-slate-950/75 border border-amber-400/40 shadow-xl">
+                <div className="text-xs sm:text-sm font-black uppercase tracking-widest text-emerald-300 flex items-center gap-1.5">
+                  <span>SOLD FOR</span>
+                  <ArrowRight className="w-5 h-5 text-amber-400 animate-pulse" />
+                </div>
+                <div className="font-display font-black text-4xl sm:text-6xl text-amber-300 tracking-tight mt-1">
+                  {formatCurrency(soldCelebration.price)}
+                </div>
+              </div>
+
+              {/* Step 3: Team Logo & Name */}
+              <div
+                className="flex flex-col items-center text-center p-6 rounded-3xl border-2 bg-slate-950/80 shadow-2xl min-w-[220px]"
+                style={{ borderColor: soldCelebration.team.primaryColor || '#10b981' }}
+              >
+                {soldCelebration.team.logo ? (
+                  <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white/10 border border-slate-700 p-2 flex items-center justify-center overflow-hidden shadow-lg">
+                    <img
+                      src={soldCelebration.team.logo}
+                      alt={soldCelebration.team.name}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl flex items-center justify-center font-display font-black text-3xl text-white shadow-xl"
+                    style={{ backgroundColor: soldCelebration.team.primaryColor || '#2563eb' }}
+                  >
+                    {soldCelebration.team.code}
+                  </div>
+                )}
+                <div className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mt-3">
+                  OFFICIALLY SOLD TO
+                </div>
+                <div className="font-display font-black text-2xl sm:text-3xl text-white mt-0.5 tracking-wide">
+                  {soldCelebration.team.name}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
