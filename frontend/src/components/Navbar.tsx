@@ -35,6 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onSelectView }) => 
     lastLatencyMs,
     resetAuction,
     isAdmin,
+    adminRole,
     isEffectiveAdmin,
     adminPreviewAsPlayer,
     setAdminPreviewAsPlayer,
@@ -268,8 +269,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onSelectView }) => 
             </div>
           )}
 
-          {/* Reset Database Button (Admin Only) */}
-          {isEffectiveAdmin && (
+          {/* Reset Database Button (Master Admin Only) */}
+          {isEffectiveAdmin && adminRole === 'MASTER_ADMIN' && (
             <button
               onClick={handleReset}
               title="Reset Database to Seed State"

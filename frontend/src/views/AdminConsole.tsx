@@ -43,10 +43,12 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  Mail,
+  Shield,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
-import { Player, Team, BidIncrementSlab } from '../types';
+import { Player, Team, BidIncrementSlab, AccessRole, PublicAccessAccount } from '../types';
 import { PlayerHeroCard } from '../components/PlayerHeroCard';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
@@ -82,16 +84,41 @@ export const AdminConsole: React.FC = () => {
     setIncrementSlabs,
     setRegistrationOpen,
     formatCurrency,
-    setIsAdmin,
+    isAdmin,
+    adminRole,
+    adminEmail,
+    adminToken,
+    setAdminAuth,
   } = useAuction();
   const { tournaments, updateTournamentLimits } = useCricket();
+  const isMasterAdmin = adminRole === 'MASTER_ADMIN';
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return sessionStorage.getItem('auctioneer_authenticated') === 'true';
   });
+  const [loginMethod, setLoginMethod] = useState<'passcode' | 'email'>('passcode');
   const [passcode, setPasscode] = useState<string>('');
+  const [loginEmail, setLoginEmail] = useState<string>('');
+  const [loginPassword, setLoginPassword] = useState<string>('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isVerifyingAuth, setIsVerifyingAuth] = useState<boolean>(false);
+
+  // Access Control Modal State (Master Admin only)
+  const [isAccessModalOpen, setIsAccessModalOpen] = useState<boolean>(false);
+  const [accessAccounts, setAccessAccounts] = useState<PublicAccessAccount[]>([]);
+  const [isLoadingAccounts, setIsLoadingAccounts] = useState<boolean>(false);
+  const [accessFormEmail, setAccessFormEmail] = useState<string>('');
+  const [accessFormName, setAccessFormName] = useState<string>('');
+  const [accessFormRole, setAccessFormRole] = useState<AccessRole>('MANAGER');
+  const [accessFormPassword, setAccessFormPassword] = useState<string>('');
+  const [isSavingAccount, setIsSavingAccount] = useState<boolean>(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
+  const [resettingPasswordId, setResettingPasswordId] = useState<string | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState<string>('');
+
+  useEffect(() => {
+    setIsAuthenticated(isAdmin);
+  }, [isAdmin]);
 
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
@@ -221,10 +248,137 @@ export const AdminConsole: React.FC = () => {
   }>({});
   const [savedTeamId, setSavedTeamId] = useState<string | null>(null);
 
+  const getApiBase = () =>
+    window.location.port === '5173'
+      ? `${window.location.protocol}//${window.location.hostname}:4000`
+      : '';
+
+  const getMasterAuthHeaders = (): Record<string, string> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (adminToken) headers['x-admin-token'] = adminToken;
+    return headers;
+  };
+
+  const loadAccessAccounts = async () => {
+    setIsLoadingAccounts(true);
+    setAccessError(null);
+    try {
+      const res = await fetch(`${getApiBase()}/api/admin/accounts`, {
+        headers: getMasterAuthHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAccessAccounts(data.accounts || []);
+      } else {
+        setAccessError(data.message || 'Unable to load access accounts. Please re-verify Master Passcode.');
+      }
+    } catch {
+      setAccessError('Failed to connect to server while loading access accounts.');
+    } finally {
+      setIsLoadingAccounts(false);
+    }
+  };
+
+  const openAccessControlModal = () => {
+    setIsAccessModalOpen(true);
+    setAccessError(null);
+    setResettingPasswordId(null);
+    setResetPasswordValue('');
+    loadAccessAccounts();
+  };
+
+  const handleGrantEmailAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccessError(null);
+    setIsSavingAccount(true);
+    try {
+      const res = await fetch(`${getApiBase()}/api/admin/accounts`, {
+        method: 'POST',
+        headers: getMasterAuthHeaders(),
+        body: JSON.stringify({
+          email: accessFormEmail.trim(),
+          name: accessFormName.trim() || undefined,
+          role: accessFormRole,
+          password: accessFormPassword,
+          masterPasscode: passcode.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setAccessError(data.message || 'Failed to save email access.');
+        return;
+      }
+      setAccessAccounts(data.accounts || []);
+      setAccessFormEmail('');
+      setAccessFormName('');
+      setAccessFormPassword('');
+      showFeedback(data.message);
+    } catch {
+      setAccessError('Failed to save account.');
+    } finally {
+      setIsSavingAccount(false);
+    }
+  };
+
+  const handleUpdateAccount = async (
+    accountId: string,
+    updates: { isActive?: boolean; role?: AccessRole; password?: string }
+  ) => {
+    setAccessError(null);
+    try {
+      const res = await fetch(`${getApiBase()}/api/admin/accounts/${encodeURIComponent(accountId)}`, {
+        method: 'PATCH',
+        headers: getMasterAuthHeaders(),
+        body: JSON.stringify({
+          ...updates,
+          masterPasscode: passcode.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setAccessError(data.message || 'Failed to update account.');
+        return;
+      }
+      setAccessAccounts(data.accounts || []);
+      if (updates.password) {
+        setResettingPasswordId(null);
+        setResetPasswordValue('');
+      }
+      showFeedback(data.message);
+    } catch {
+      setAccessError('Failed to update account.');
+    }
+  };
+
+  const handleDeleteAccessAccount = async (acc: PublicAccessAccount) => {
+    if (!window.confirm(`Remove organizer access for ${acc.email}?`)) return;
+    setAccessError(null);
+    try {
+      const res = await fetch(`${getApiBase()}/api/admin/accounts/${encodeURIComponent(acc.id)}`, {
+        method: 'DELETE',
+        headers: getMasterAuthHeaders(),
+        body: JSON.stringify({ masterPasscode: passcode.trim() || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setAccessError(data.message || 'Failed to delete account.');
+        return;
+      }
+      setAccessAccounts(data.accounts || []);
+      showFeedback(data.message);
+    } catch {
+      setAccessError('Failed to delete account.');
+    }
+  };
+
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!passcode.trim()) {
+    if (loginMethod === 'passcode' && !passcode.trim()) {
       setAuthError('Please enter the authorized master key.');
+      return;
+    }
+    if (loginMethod === 'email' && (!loginEmail.trim() || !loginPassword)) {
+      setAuthError('Please enter both your email ID and password.');
       return;
     }
 
@@ -232,37 +386,47 @@ export const AdminConsole: React.FC = () => {
     setAuthError(null);
 
     try {
-      const apiBase =
-        window.location.port === '5173'
-          ? `${window.location.protocol}//${window.location.hostname}:4000`
-          : '';
-      const response = await fetch(`${apiBase}/api/admin/verify`, {
+      const payload =
+        loginMethod === 'email'
+          ? { email: loginEmail.trim(), password: loginPassword }
+          : { passcode: passcode.trim() };
+
+      const response = await fetch(`${getApiBase()}/api/admin/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: passcode.trim() }),
+        body: JSON.stringify(payload),
       });
       const data = await response.json();
 
       if (response.ok && data.success) {
-        sessionStorage.setItem('auctioneer_authenticated', 'true');
+        setAdminAuth({
+          authenticated: true,
+          role: data.role || 'MASTER_ADMIN',
+          email: data.email || null,
+          token: data.token || null,
+        });
         setIsAuthenticated(true);
-        setIsAdmin(true);
         setAuthError(null);
       } else {
-        setAuthError(data.message || 'Invalid Auctioneer Passcode. Please enter the authorized master key.');
+        setAuthError(
+          data.message ||
+            (loginMethod === 'email'
+              ? 'Invalid email ID or password.'
+              : 'Invalid Auctioneer Passcode. Please enter the authorized master key.')
+        );
       }
     } catch {
-      setAuthError('Unable to verify passcode. Please check server connection and try again.');
+      setAuthError('Unable to verify login credentials. Please check server connection and try again.');
     } finally {
       setIsVerifyingAuth(false);
     }
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem('auctioneer_authenticated');
+    setAdminAuth({ authenticated: false });
     setIsAuthenticated(false);
-    setIsAdmin(false);
     setPasscode('');
+    setLoginPassword('');
   };
 
   if (!snapshot) {
@@ -295,30 +459,107 @@ export const AdminConsole: React.FC = () => {
               RAJHANS CUP 2027 — ORGANIZER CONSOLE
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Authorized tournament administrator login. Players can use the official tournament links below.
+              Sign in with the Master Passcode or an authorized Master Admin / Manager Email ID.
             </p>
           </div>
 
+          {/* Login Method Tabs */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-800/80 border border-slate-700 mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMethod('passcode');
+                setAuthError(null);
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                loginMethod === 'passcode'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>Master Passcode</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMethod('email');
+                setAuthError(null);
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                loginMethod === 'email'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Email Sign-In</span>
+            </button>
+          </div>
+
           <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                Master Auctioneer Key / PIN
-              </label>
-              <div className="relative">
-                <input
-                  type="password"
-                  value={passcode}
-                  onChange={(e) => {
-                    setPasscode(e.target.value);
-                    setAuthError(null);
-                  }}
-                  placeholder="Enter Master Passcode..."
-                  className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all font-mono"
-                  autoFocus
-                />
-                <KeyRound className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+            {loginMethod === 'passcode' ? (
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  Master Auctioneer Key / PIN
+                </label>
+                <div className="relative">
+                  <input
+                    type="password"
+                    value={passcode}
+                    onChange={(e) => {
+                      setPasscode(e.target.value);
+                      setAuthError(null);
+                    }}
+                    placeholder="Enter Master Passcode..."
+                    className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all font-mono"
+                    autoFocus
+                  />
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Authorized Email ID
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={loginEmail}
+                      onChange={(e) => {
+                        setLoginEmail(e.target.value);
+                        setAuthError(null);
+                      }}
+                      placeholder="name@example.com"
+                      className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all"
+                      autoFocus
+                    />
+                    <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="password"
+                      value={loginPassword}
+                      onChange={(e) => {
+                        setLoginPassword(e.target.value);
+                        setAuthError(null);
+                      }}
+                      placeholder="Enter account password..."
+                      className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all"
+                    />
+                    <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {authError && (
               <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/80 text-rose-300 text-xs font-medium">
@@ -999,11 +1240,28 @@ export const AdminConsole: React.FC = () => {
             <Gavel className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="font-display font-black text-xl text-white">
-              AUCTIONEER COMMAND DESK
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display font-black text-xl text-white">
+                AUCTIONEER COMMAND DESK
+              </h1>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                  isMasterAdmin
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                    : 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                }`}
+              >
+                {isMasterAdmin
+                  ? adminEmail
+                    ? `Master Admin • ${adminEmail}`
+                    : 'Master Admin'
+                  : `Manager Access • ${adminEmail || 'Manager'}`}
+              </span>
+            </div>
             <p className="text-xs text-amber-300 font-medium">
-              Official Master Gavel Controls & Real-Time Roster Manager
+              {isMasterAdmin
+                ? 'Official Master Gavel Controls, Access Control & Real-Time Roster Manager'
+                : 'Manager Operations: Player & Waitlist Management, CSV Export & Live Bidding'}
             </p>
           </div>
         </div>
@@ -1134,8 +1392,21 @@ export const AdminConsole: React.FC = () => {
             <span>Edit Teams</span>
           </button>
 
-          {/* Safe Reset Sales Only (Keeps All Real Players & Teams) */}
-          {activeTournamentPlayers.some((p) => p.status !== 'UPCOMING') && (
+          {/* Master Admin Access Control Button */}
+          {isMasterAdmin && (
+            <button
+              type="button"
+              onClick={openAccessControlModal}
+              title="Grant or manage Master Admin and Manager access by Email ID"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/50 text-indigo-200 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5 text-indigo-300" />
+              <span>Access Control</span>
+            </button>
+          )}
+
+          {/* Safe Reset Sales Only (Master Admin Only) */}
+          {isMasterAdmin && activeTournamentPlayers.some((p) => p.status !== 'UPCOMING') && (
             <button
               type="button"
               onClick={handleResetSalesOnly}
@@ -1918,8 +2189,8 @@ export const AdminConsole: React.FC = () => {
               )}
             </button>
 
-            {/* Clear All Players Button */}
-            {playersQueue.length > 0 && (
+            {/* Clear All Players Button (Master Admin Only) */}
+            {isMasterAdmin && playersQueue.length > 0 && (
               <button
                 type="button"
                 onClick={handleClearAllPlayers}
@@ -2712,15 +2983,17 @@ export const AdminConsole: React.FC = () => {
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTeam(t.id, currentName)}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 text-xs font-bold transition-all shadow-sm cursor-pointer"
-                        title={`Permanently delete franchise ${currentName}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Delete</span>
-                      </button>
+                      {isMasterAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTeam(t.id, currentName)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 text-xs font-bold transition-all shadow-sm cursor-pointer"
+                          title={`Permanently delete franchise ${currentName}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Delete</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -4277,6 +4550,265 @@ export const AdminConsole: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 8: Master Admin & Manager Email Access Control */}
+      {isAccessModalOpen && isMasterAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
+          <div className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-indigo-500/40 shadow-2xl p-6 relative max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="flex items-start justify-between pb-4 border-b border-slate-800 gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 flex items-center justify-center shrink-0">
+                  <Shield className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display font-black text-lg text-white">
+                    Master Admin &amp; Manager Email Access
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Grant Email + Password access alongside the Master Passcode login
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAccessModalOpen(false)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto py-4 space-y-5 flex-1 pr-1">
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+                <strong>Dual Login Enabled:</strong> Your Master Passcode login always stays active. Any email added below can sign in on the <strong>Email Sign-In</strong> tab as either <strong>Master Admin</strong> (same full control as Master Passcode) or <strong>Manager</strong> (manages players, waitlist, registration ON/OFF &amp; live auction without Reset/Clear/Delete powers).
+              </div>
+
+              {/* Add / Update Email Account Form */}
+              <form onSubmit={handleGrantEmailAccess} className="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/80 space-y-3.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                  Grant or Update Email Access
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      Email ID *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={accessFormEmail}
+                      onChange={(e) => setAccessFormEmail(e.target.value)}
+                      placeholder="manager@example.com"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={accessFormName}
+                      onChange={(e) => setAccessFormName(e.target.value)}
+                      placeholder="e.g. Rishi / Co-Organizer"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      Access Level *
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setAccessFormRole('MASTER_ADMIN')}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                          accessFormRole === 'MASTER_ADMIN'
+                            ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Master Admin
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAccessFormRole('MANAGER')}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                          accessFormRole === 'MANAGER'
+                            ? 'bg-sky-500/25 border-sky-400 text-sky-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Manager
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      Password (min 4 chars) *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={4}
+                      value={accessFormPassword}
+                      onChange={(e) => setAccessFormPassword(e.target.value)}
+                      placeholder="Set login password..."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                </div>
+
+                {accessError && (
+                  <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 font-semibold">
+                    {accessError}
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={isSavingAccount}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-display font-black uppercase tracking-wider shadow-md disabled:opacity-50 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{isSavingAccount ? 'Saving...' : 'Save Email Access'}</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Existing Email Accounts List */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Authorized Email Accounts ({accessAccounts.length})
+                  </span>
+                </div>
+
+                {isLoadingAccounts ? (
+                  <div className="py-6 text-center text-xs text-slate-400">
+                    Loading authorized email accounts...
+                  </div>
+                ) : accessAccounts.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-500 rounded-2xl border border-dashed border-slate-800">
+                    No email accounts added yet. Add a Master Admin or Manager email above.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {accessAccounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                          acc.isActive
+                            ? 'bg-slate-800/50 border-slate-700'
+                            : 'bg-slate-900/50 border-slate-800 opacity-70'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-white truncate">
+                                {acc.email}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                                  acc.role === 'MASTER_ADMIN'
+                                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                                    : 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                                }`}
+                              >
+                                {acc.role === 'MASTER_ADMIN' ? 'Master Admin' : 'Manager'}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  acc.isActive
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : 'bg-rose-500/15 text-rose-300'
+                                }`}
+                              >
+                                {acc.isActive ? 'Active' : 'Disabled'}
+                              </span>
+                            </div>
+                            {acc.name && (
+                              <div className="text-[11px] text-slate-400 mt-0.5">{acc.name}</div>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateAccount(acc.id, {
+                                  role: acc.role === 'MASTER_ADMIN' ? 'MANAGER' : 'MASTER_ADMIN',
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                            >
+                              Make {acc.role === 'MASTER_ADMIN' ? 'Manager' : 'Master'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateAccount(acc.id, { isActive: !acc.isActive })}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                            >
+                              {acc.isActive ? 'Disable' : 'Enable'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResettingPasswordId(resettingPasswordId === acc.id ? null : acc.id);
+                                setResetPasswordValue('');
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-amber-300 cursor-pointer"
+                            >
+                              Password
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAccessAccount(acc)}
+                              className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 cursor-pointer"
+                              title="Remove account"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {resettingPasswordId === acc.id && (
+                          <div className="flex items-center gap-2 pt-2 border-t border-slate-700/60">
+                            <input
+                              type="password"
+                              value={resetPasswordValue}
+                              onChange={(e) => setResetPasswordValue(e.target.value)}
+                              placeholder="New password (min 4 chars)..."
+                              className="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateAccount(acc.id, { password: resetPasswordValue })
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
+                            >
+                              Update
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

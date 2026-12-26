@@ -7,6 +7,7 @@ import {
   Team,
   Player,
   BidIncrementSlab,
+  AccessRole,
 } from '../types';
 
 import { ParsedCsvPlayerRow } from '../utils/csvExport';
@@ -128,6 +129,15 @@ interface AuctionContextType {
   formatCurrency: (amount: number) => string;
   isAdmin: boolean;
   setIsAdmin: (val: boolean) => void;
+  adminRole: AccessRole;
+  adminEmail: string | null;
+  adminToken: string | null;
+  setAdminAuth: (auth: {
+    authenticated: boolean;
+    role?: AccessRole;
+    email?: string | null;
+    token?: string | null;
+  }) => void;
   adminPreviewAsPlayer: boolean;
   setAdminPreviewAsPlayer: React.Dispatch<React.SetStateAction<boolean>>;
   isEffectiveAdmin: boolean;
@@ -230,18 +240,90 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (typeof window === 'undefined') return false;
     return sessionStorage.getItem('auctioneer_authenticated') === 'true';
   });
+  const [adminRole, setAdminRole] = useState<AccessRole>(() => {
+    if (typeof window === 'undefined') return 'MASTER_ADMIN';
+    return sessionStorage.getItem('auctioneer_role') === 'MANAGER' ? 'MANAGER' : 'MASTER_ADMIN';
+  });
+  const [adminEmail, setAdminEmail] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return sessionStorage.getItem('auctioneer_email') || null;
+  });
+  const [adminToken, setAdminToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return sessionStorage.getItem('auctioneer_token') || null;
+  });
   const [adminPreviewAsPlayer, setAdminPreviewAsPlayer] = useState<boolean>(false);
 
-  const setIsAdmin = useCallback((val: boolean) => {
-    setIsAdminState(val);
-    if (typeof window !== 'undefined') {
-      if (val) {
-        sessionStorage.setItem('auctioneer_authenticated', 'true');
-      } else {
-        sessionStorage.removeItem('auctioneer_authenticated');
+  const setAdminAuth = useCallback(
+    (auth: {
+      authenticated: boolean;
+      role?: AccessRole;
+      email?: string | null;
+      token?: string | null;
+    }) => {
+      const nextRole: AccessRole = auth.role === 'MANAGER' ? 'MANAGER' : 'MASTER_ADMIN';
+      const nextEmail = auth.email || null;
+      const nextToken = auth.token || null;
+
+      setIsAdminState(auth.authenticated);
+      setAdminRole(auth.authenticated ? nextRole : 'MASTER_ADMIN');
+      setAdminEmail(auth.authenticated ? nextEmail : null);
+      setAdminToken(auth.authenticated ? nextToken : null);
+
+      if (typeof window !== 'undefined') {
+        if (auth.authenticated) {
+          sessionStorage.setItem('auctioneer_authenticated', 'true');
+          sessionStorage.setItem('auctioneer_role', nextRole);
+          if (nextEmail) sessionStorage.setItem('auctioneer_email', nextEmail);
+          else sessionStorage.removeItem('auctioneer_email');
+          if (nextToken) sessionStorage.setItem('auctioneer_token', nextToken);
+          else sessionStorage.removeItem('auctioneer_token');
+        } else {
+          sessionStorage.removeItem('auctioneer_authenticated');
+          sessionStorage.removeItem('auctioneer_role');
+          sessionStorage.removeItem('auctioneer_email');
+          sessionStorage.removeItem('auctioneer_token');
+        }
       }
-    }
-  }, []);
+    },
+    []
+  );
+
+  const setIsAdmin = useCallback(
+    (val: boolean) => {
+      if (!val) {
+        setAdminAuth({ authenticated: false });
+      } else {
+        setAdminAuth({ authenticated: true, role: adminRole, email: adminEmail, token: adminToken });
+      }
+    },
+    [adminEmail, adminRole, adminToken, setAdminAuth]
+  );
+
+  useEffect(() => {
+    if (!isAdmin || !adminToken) return;
+    fetch(`${getApiBase()}/api/admin/session`, {
+      headers: { 'x-admin-token': adminToken },
+    })
+      .then(async (res) => {
+        if (res.status === 401 || res.status === 403) {
+          setAdminAuth({ authenticated: false });
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.valid && data.role) {
+            setAdminAuth({
+              authenticated: true,
+              role: data.role,
+              email: data.email || null,
+              token: adminToken,
+            });
+          }
+        }
+      })
+      .catch(() => {});
+  }, [isAdmin, adminToken, setAdminAuth]);
 
   const isEffectiveAdmin = isAdmin && !adminPreviewAsPlayer;
 
@@ -804,6 +886,10 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         formatCurrency,
         isAdmin,
         setIsAdmin,
+        adminRole,
+        adminEmail,
+        adminToken,
+        setAdminAuth,
         adminPreviewAsPlayer,
         setAdminPreviewAsPlayer,
         isEffectiveAdmin,

@@ -12,6 +12,7 @@ const stateMachine_1 = require("./stateMachine");
 const db_1 = require("./db");
 const cricketDb_1 = require("./cricketDb");
 const pgStore_1 = require("./pgStore");
+const accessManager_1 = require("./accessManager");
 const app = (0, express_1.default)();
 const server = http_1.default.createServer(app);
 // Standard security headers for browser & Safe Browsing trust
@@ -24,7 +25,7 @@ app.use((_req, res, next) => {
 // Enable CORS for frontend Vite dev server or standalone clients
 app.use((0, cors_1.default)({
     origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 }));
 app.use(express_1.default.json({ limit: '15mb' }));
 // Serve frontend static production build if available
@@ -35,6 +36,7 @@ const pgStore = pgStore_1.PgStore.getInstance();
 const stateMachine = new stateMachine_1.AuctionStateMachine();
 const db = db_1.DatabaseManager.getInstance();
 const cricketDb = cricketDb_1.CricketDatabaseManager.getInstance();
+const accessManager = accessManager_1.AccessManager.getInstance();
 // Duplex WebSocket Engine with high-performance configuration
 const io = new socket_io_1.Server(server, {
     cors: {
@@ -66,16 +68,82 @@ app.get('/api/health', (_req, res) => {
     });
 });
 app.post('/api/admin/verify', (req, res) => {
-    const { passcode } = req.body || {};
-    const expectedKey = (process.env.ADMIN_PASSCODE || 'AUCTIONEER2026').trim();
-    const provided = typeof passcode === 'string' ? passcode.trim() : '';
-    if (provided && provided === expectedKey) {
-        return res.json({ success: true });
+    const { passcode, email, password } = req.body || {};
+    const result = accessManager.verifyCredentials({ passcode, email, password });
+    if (result.success) {
+        return res.json({
+            success: true,
+            role: result.session.role,
+            authType: result.session.authType,
+            email: result.session.email,
+            name: result.session.name,
+            token: result.session.token,
+        });
     }
     return res.status(401).json({
         success: false,
-        message: 'Invalid Auctioneer Passcode. Please enter the authorized master key.',
+        message: result.message,
     });
+});
+app.get('/api/admin/session', (req, res) => {
+    const token = typeof req.headers['x-admin-token'] === 'string' ? req.headers['x-admin-token'] : undefined;
+    const sessionInfo = accessManager.verifyToken(token);
+    if (!sessionInfo) {
+        return res.status(401).json({ valid: false });
+    }
+    return res.json({ valid: true, ...sessionInfo });
+});
+const requireMasterAdmin = (req, res) => {
+    const token = typeof req.headers['x-admin-token'] === 'string' ? req.headers['x-admin-token'] : undefined;
+    const verified = accessManager.verifyToken(token);
+    if (verified && verified.role === 'MASTER_ADMIN') {
+        return true;
+    }
+    if (accessManager.isMasterPasscodeValid(req.body?.masterPasscode)) {
+        return true;
+    }
+    res.status(403).json({
+        success: false,
+        message: 'Master Admin access is required to manage organizer email accounts.',
+    });
+    return false;
+};
+app.get('/api/admin/accounts', (req, res) => {
+    if (!requireMasterAdmin(req, res))
+        return;
+    res.json({ success: true, accounts: accessManager.listAccounts() });
+});
+app.post('/api/admin/accounts', async (req, res) => {
+    if (!requireMasterAdmin(req, res))
+        return;
+    const { email, password, role, name, isActive } = req.body || {};
+    const result = accessManager.upsertAccount({ email, password, role, name, isActive });
+    if (!result.success) {
+        return res.status(400).json(result);
+    }
+    await pgStore.flushWrites();
+    res.json({ ...result, accounts: accessManager.listAccounts() });
+});
+app.patch('/api/admin/accounts/:id', async (req, res) => {
+    if (!requireMasterAdmin(req, res))
+        return;
+    const { name, role, password, isActive } = req.body || {};
+    const result = accessManager.updateAccount(req.params.id, { name, role, password, isActive });
+    if (!result.success) {
+        return res.status(400).json(result);
+    }
+    await pgStore.flushWrites();
+    res.json({ ...result, accounts: accessManager.listAccounts() });
+});
+app.delete('/api/admin/accounts/:id', async (req, res) => {
+    if (!requireMasterAdmin(req, res))
+        return;
+    const result = accessManager.deleteAccount(req.params.id);
+    if (!result.success) {
+        return res.status(404).json(result);
+    }
+    await pgStore.flushWrites();
+    res.json({ ...result, accounts: accessManager.listAccounts() });
 });
 app.get('/api/snapshot', (_req, res) => {
     res.json(stateMachine.getSnapshot());
@@ -523,6 +591,7 @@ async function bootstrap() {
         if (pgReady) {
             await db.initPostgres();
             await cricketDb.initPostgres();
+            await accessManager.initPostgres();
         }
         else if (process.env.DATABASE_URL) {
             console.warn('⚠️ DATABASE_URL is set, but PostgreSQL failed to connect. Using local JSON fallback.');

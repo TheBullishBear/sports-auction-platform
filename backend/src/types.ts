@@ -145,3 +145,26 @@ export interface LiveStateSnapshot {
     timestamp: number;
   }[];
 }
+
+export type AccessRole = 'MASTER_ADMIN' | 'MANAGER';
+
+export interface AccessAccount {
+  id: string;
+  email: string;
+  name?: string;
+  role: AccessRole;
+  passwordHash: string;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface PublicAccessAccount {
+  id: string;
+  email: string;
+  name?: string;
+  role: AccessRole;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt?: number;
+}
