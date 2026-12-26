@@ -129,44 +129,48 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onSelectView }) => 
                 <span>Registration</span>
               </button>
 
-              <span className="w-px h-5 bg-slate-700 mx-1 hidden sm:inline-block"></span>
+              {/* Cricket Suite (Master Admin Only) */}
+              {adminRole === 'MASTER_ADMIN' && (
+                <>
+                  <span className="w-px h-5 bg-slate-700 mx-1 hidden sm:inline-block"></span>
 
-              {/* Cricket Suite */}
-              <button
-                onClick={() => onSelectView('cricket-scorer')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  currentView === 'cricket-scorer'
-                    ? 'bg-emerald-600 text-white shadow-md font-bold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                }`}
-              >
-                <Flame className="w-3.5 h-3.5 text-amber-400" />
-                <span>Live Scorer</span>
-              </button>
+                  <button
+                    onClick={() => onSelectView('cricket-scorer')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      currentView === 'cricket-scorer'
+                        ? 'bg-emerald-600 text-white shadow-md font-bold'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <Flame className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Live Scorer</span>
+                  </button>
 
-              <button
-                onClick={() => onSelectView('cricket-match')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  currentView === 'cricket-match'
-                    ? 'bg-rose-600 text-white shadow-md font-bold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                }`}
-              >
-                <Radio className="w-3.5 h-3.5" />
-                <span>Match Center</span>
-              </button>
+                  <button
+                    onClick={() => onSelectView('cricket-match')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      currentView === 'cricket-match'
+                        ? 'bg-rose-600 text-white shadow-md font-bold'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <Radio className="w-3.5 h-3.5" />
+                    <span>Match Center</span>
+                  </button>
 
-              <button
-                onClick={() => onSelectView('cricket-tournament')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  currentView === 'cricket-tournament'
-                    ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                }`}
-              >
-                <Trophy className="w-3.5 h-3.5" />
-                <span>Tournaments</span>
-              </button>
+                  <button
+                    onClick={() => onSelectView('cricket-tournament')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      currentView === 'cricket-tournament'
+                        ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <Trophy className="w-3.5 h-3.5" />
+                    <span>Tournaments</span>
+                  </button>
+                </>
+              )}
             </>
           ) : (
             /* SHARED USER VIEW: Clean context-dependent pill */

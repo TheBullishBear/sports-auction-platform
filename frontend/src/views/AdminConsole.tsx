@@ -1324,102 +1324,107 @@ export const AdminConsole: React.FC = () => {
             </div>
           )}
 
-          {/* Common Minimum Base Price Config Button */}
-          <button
-            onClick={() => {
-              setCommonBasePriceInput(activeMinBasePrice);
-              setIsMinPriceModalOpen(true);
-            }}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 hover:text-white text-xs font-bold transition-all shadow-sm"
-            title="Set Common Minimum Base Price for Active Tournament Players"
-          >
-            <Tag className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">Min Base:</span>
-            <span className="font-mono font-black text-white">
-              {formatCurrency(activeMinBasePrice)}
-            </span>
-          </button>
+          {/* Master Admin Rule & Registration Controls */}
+          {isMasterAdmin && (
+            <>
+              {/* Common Minimum Base Price Config Button */}
+              <button
+                onClick={() => {
+                  setCommonBasePriceInput(activeMinBasePrice);
+                  setIsMinPriceModalOpen(true);
+                }}
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 hover:text-white text-xs font-bold transition-all shadow-sm"
+                title="Set Common Minimum Base Price for Active Tournament Players"
+              >
+                <Tag className="w-3.5 h-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Min Base:</span>
+                <span className="font-mono font-black text-white">
+                  {formatCurrency(activeMinBasePrice)}
+                </span>
+              </button>
 
-          {/* Maximum Purse Balance Config Button */}
-          <button
-            onClick={() => {
-              setMaxPurseInput(activeMaxPurse);
-              setIsMaxPurseModalOpen(true);
-            }}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-bold transition-all shadow-sm"
-            title="Set Maximum Purse Balance Per Team for Active Tournament"
-          >
-            <Wallet className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Max Purse:</span>
-            <span className="font-mono font-black text-white">
-              {formatCurrency(activeMaxPurse)}
-            </span>
-          </button>
+              {/* Maximum Purse Balance Config Button */}
+              <button
+                onClick={() => {
+                  setMaxPurseInput(activeMaxPurse);
+                  setIsMaxPurseModalOpen(true);
+                }}
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-bold transition-all shadow-sm"
+                title="Set Maximum Purse Balance Per Team for Active Tournament"
+              >
+                <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="hidden sm:inline">Max Purse:</span>
+                <span className="font-mono font-black text-white">
+                  {formatCurrency(activeMaxPurse)}
+                </span>
+              </button>
 
-          {/* Total Players per Team Config Button */}
-          <button
-            onClick={() => {
-              setTotalPlayersInput(activeTotalPlayers);
-              setIsTotalPlayersModalOpen(true);
-            }}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 hover:text-white text-xs font-bold transition-all shadow-sm"
-            title="Set Total Players / Squad Limit Per Team for Active Tournament"
-          >
-            <Users className="w-3.5 h-3.5 text-sky-400" />
-            <span className="hidden sm:inline">Squad Cap:</span>
-            <span className="font-mono font-black text-white">
-              {activeTotalPlayers}P
-            </span>
-          </button>
+              {/* Total Players per Team Config Button */}
+              <button
+                onClick={() => {
+                  setTotalPlayersInput(activeTotalPlayers);
+                  setIsTotalPlayersModalOpen(true);
+                }}
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 hover:text-white text-xs font-bold transition-all shadow-sm"
+                title="Set Total Players / Squad Limit Per Team for Active Tournament"
+              >
+                <Users className="w-3.5 h-3.5 text-sky-400" />
+                <span className="hidden sm:inline">Squad Cap:</span>
+                <span className="font-mono font-black text-white">
+                  {activeTotalPlayers}P
+                </span>
+              </button>
 
-          {/* Bid Increment Slabs Config Button */}
-          <button
-            onClick={() => openSlabsModal(activeAuctionTournamentId)}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
-            title="Configure Bid Increment Slab Rules for Active Tournament"
-          >
-            <Coins className="w-3.5 h-3.5 text-purple-400" />
-            <span className="hidden sm:inline">Slabs:</span>
-            <span className="font-mono font-black text-white">
-              +{formatCurrency(activeIncrementSlabs[0]?.increment || 10000)}
-            </span>
-          </button>
+              {/* Bid Increment Slabs Config Button */}
+              <button
+                onClick={() => openSlabsModal(activeAuctionTournamentId)}
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                title="Configure Bid Increment Slab Rules for Active Tournament"
+              >
+                <Coins className="w-3.5 h-3.5 text-purple-400" />
+                <span className="hidden sm:inline">Slabs:</span>
+                <span className="font-mono font-black text-white">
+                  +{formatCurrency(activeIncrementSlabs[0]?.increment || 10000)}
+                </span>
+              </button>
 
-          {/* Registration ON/OFF Toggle */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isRegistrationOpen}
-            disabled={isTogglingRegistration}
-            onClick={handleToggleRegistration}
-            title={
-              isRegistrationOpen
-                ? 'Player Registration is ON — click to turn OFF (existing links stay unchanged)'
-                : 'Player Registration is OFF — click to turn ON using the exact same links'
-            }
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-60 ${
-              isRegistrationOpen
-                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
-            }`}
-          >
-            <Power className={`w-3.5 h-3.5 ${isRegistrationOpen ? 'text-emerald-400' : 'text-rose-400'}`} />
-            <span>Registration</span>
-            <span
-              className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                isRegistrationOpen ? 'bg-emerald-500' : 'bg-rose-500/70'
-              }`}
-            >
-              <span
-                className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
-                  isRegistrationOpen ? 'translate-x-3.5' : 'translate-x-0.5'
+              {/* Registration ON/OFF Toggle */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isRegistrationOpen}
+                disabled={isTogglingRegistration}
+                onClick={handleToggleRegistration}
+                title={
+                  isRegistrationOpen
+                    ? 'Player Registration is ON — click to turn OFF (existing links stay unchanged)'
+                    : 'Player Registration is OFF — click to turn ON using the exact same links'
+                }
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-60 ${
+                  isRegistrationOpen
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                    : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
                 }`}
-              />
-            </span>
-            <span className="font-mono font-black text-[11px]">
-              {isRegistrationOpen ? 'ON' : 'OFF'}
-            </span>
-          </button>
+              >
+                <Power className={`w-3.5 h-3.5 ${isRegistrationOpen ? 'text-emerald-400' : 'text-rose-400'}`} />
+                <span>Registration</span>
+                <span
+                  className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                    isRegistrationOpen ? 'bg-emerald-500' : 'bg-rose-500/70'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                      isRegistrationOpen ? 'translate-x-3.5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </span>
+                <span className="font-mono font-black text-[11px]">
+                  {isRegistrationOpen ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </>
+          )}
 
           {/* Add New Player Button */}
           <button
@@ -1433,14 +1438,16 @@ export const AdminConsole: React.FC = () => {
             <span>+ Add Player</span>
           </button>
 
-          {/* Quick Edit Teams Button */}
-          <button
-            onClick={openEditTeamsModal}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600/30 hover:bg-blue-600/50 border border-blue-400/50 text-blue-300 hover:text-white text-xs font-bold transition-all shadow-sm"
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Edit Teams</span>
-          </button>
+          {/* Quick Edit Teams Button (Master Admin Only) */}
+          {isMasterAdmin && (
+            <button
+              onClick={openEditTeamsModal}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600/30 hover:bg-blue-600/50 border border-blue-400/50 text-blue-300 hover:text-white text-xs font-bold transition-all shadow-sm"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Edit Teams</span>
+            </button>
+          )}
 
           {/* Master Admin Access Control Button */}
           {isMasterAdmin && (
@@ -1532,7 +1539,8 @@ export const AdminConsole: React.FC = () => {
         </div>
       )}
 
-      {/* Tournament Control Banners: Minimum Base Price, Maximum Purse, Squad Cap & Bid Increment Slabs */}
+      {/* Tournament Control Banners: Minimum Base Price, Maximum Purse, Squad Cap & Bid Increment Slabs (Master Admin Only) */}
+      {isMasterAdmin && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Banner 1: Tournament Common Minimum Base Price */}
         <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 border border-amber-500/20 shadow-xl flex flex-wrap items-center justify-between gap-4">
@@ -1819,6 +1827,7 @@ export const AdminConsole: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       {/* Main Grid: Player on Block & Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -2129,8 +2138,8 @@ export const AdminConsole: React.FC = () => {
               </span>
             )}
 
-            {/* Tournament Limits Button */}
-            {tournaments.length > 0 && (
+            {/* Tournament Limits Button (Master Admin Only) */}
+            {isMasterAdmin && tournaments.length > 0 && (
               <button
                 type="button"
                 onClick={() => openTournamentLimitsModal()}
@@ -2160,84 +2169,85 @@ export const AdminConsole: React.FC = () => {
               <span>Download CSV</span>
             </button>
 
-            {/* Import / Merge Players CSV Button */}
-            <input
-              ref={csvImportInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              onChange={handleImportCsvFile}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => csvImportInputRef.current?.click()}
-              disabled={isImportingCsv}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-white font-bold text-xs transition-all border border-emerald-500/30 shadow-sm cursor-pointer disabled:opacity-50"
-              title="Upload a CSV file to merge new players (automatically skips duplicates already in DB)"
-            >
-              <Upload className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{isImportingCsv ? 'Importing...' : 'Import CSV'}</span>
-            </button>
-
-            {/* Database API Link */}
-            <a
-              href="/api/players"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-all border border-slate-700 shadow-sm"
-              title="Open Raw JSON Players Database"
-            >
-              <Database className="w-3.5 h-3.5 text-sky-400" />
-              <span>Database API</span>
-            </a>
-
-            {/* Registration ON/OFF Switch */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isRegistrationOpen}
-              disabled={isTogglingRegistration}
-              onClick={handleToggleRegistration}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-60 ${
-                isRegistrationOpen
-                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                  : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
-              }`}
-              title="Switch public player registration ON or OFF (links stay unchanged)"
-            >
-              <span
-                className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                  isRegistrationOpen ? 'bg-emerald-500' : 'bg-rose-500/70'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
-                    isRegistrationOpen ? 'translate-x-3.5' : 'translate-x-0.5'
-                  }`}
+            {/* Master Admin Only Catalogue Utilities (Import CSV, DB API, Reg ON/OFF, Share Link) */}
+            {isMasterAdmin && (
+              <>
+                <input
+                  ref={csvImportInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handleImportCsvFile}
+                  className="hidden"
                 />
-              </span>
-              <span>Reg: {isRegistrationOpen ? 'ON' : 'OFF'}</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => csvImportInputRef.current?.click()}
+                  disabled={isImportingCsv}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-white font-bold text-xs transition-all border border-emerald-500/30 shadow-sm cursor-pointer disabled:opacity-50"
+                  title="Upload a CSV file to merge new players (automatically skips duplicates already in DB)"
+                >
+                  <Upload className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{isImportingCsv ? 'Importing...' : 'Import CSV'}</span>
+                </button>
 
-            {/* Share Registration Link Button */}
-            <button
-              type="button"
-              onClick={handleCopyRegistrationLink}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 hover:text-emerald-200 font-bold text-xs transition-all border border-emerald-500/30 hover:border-emerald-500/50 shadow-sm cursor-pointer"
-              title="Copy Direct Registration Link for Players"
-            >
-              {copiedRegLink ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
-                  <span>Copied Link!</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Share Registration Link</span>
-                </>
-              )}
-            </button>
+                <a
+                  href="/api/players"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-all border border-slate-700 shadow-sm"
+                  title="Open Raw JSON Players Database"
+                >
+                  <Database className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Database API</span>
+                </a>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isRegistrationOpen}
+                  disabled={isTogglingRegistration}
+                  onClick={handleToggleRegistration}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-60 ${
+                    isRegistrationOpen
+                      ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                      : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
+                  }`}
+                  title="Switch public player registration ON or OFF (links stay unchanged)"
+                >
+                  <span
+                    className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                      isRegistrationOpen ? 'bg-emerald-500' : 'bg-rose-500/70'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                        isRegistrationOpen ? 'translate-x-3.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </span>
+                  <span>Reg: {isRegistrationOpen ? 'ON' : 'OFF'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyRegistrationLink}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 hover:text-emerald-200 font-bold text-xs transition-all border border-emerald-500/30 hover:border-emerald-500/50 shadow-sm cursor-pointer"
+                  title="Copy Direct Registration Link for Players"
+                >
+                  {copiedRegLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
+                      <span>Copied Link!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Share Registration Link</span>
+                    </>
+                  )}
+                </button>
+              </>
+            )}
 
             {/* Clear All Players Button (Master Admin Only) */}
             {isMasterAdmin && playersQueue.length > 0 && (
@@ -2784,7 +2794,7 @@ export const AdminConsole: React.FC = () => {
         MODAL 1: EDIT TEAMS / FRANCHISE NAMES & CODES
         ========================================================================
       */}
-      {isEditingTeams && (
+      {isEditingTeams && isMasterAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
           <div className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl p-6 relative max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
@@ -3080,7 +3090,7 @@ export const AdminConsole: React.FC = () => {
         MODAL: CREATE NEW FRANCHISE TEAM
         ========================================================================
       */}
-      {isAddingTeam && (
+      {isAddingTeam && isMasterAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
           <div className="w-full max-w-xl rounded-3xl bg-slate-900 border border-emerald-500/30 shadow-2xl p-6 relative max-h-[90vh] flex flex-col overflow-hidden">
             {/* Ambient Glow */}
@@ -3743,7 +3753,7 @@ export const AdminConsole: React.FC = () => {
       )}
 
       {/* Modal 4: Tournament Minimum Base Price Setting */}
-      {isMinPriceModalOpen && (
+      {isMinPriceModalOpen && isMasterAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
           <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-amber-500/40 p-6 shadow-2xl relative overflow-hidden">
             {/* Header */}
@@ -3891,7 +3901,7 @@ export const AdminConsole: React.FC = () => {
       )}
 
       {/* Modal 5: Tournament Maximum Purse Balance per Team Setting */}
-      {isMaxPurseModalOpen && (
+      {isMaxPurseModalOpen && isMasterAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
           <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-emerald-500/40 p-6 shadow-2xl relative overflow-hidden">
             {/* Header */}
@@ -4039,7 +4049,7 @@ export const AdminConsole: React.FC = () => {
       )}
 
       {/* Modal 6: Tournament Total Players Per Team Setting */}
-      {isTotalPlayersModalOpen && (
+      {isTotalPlayersModalOpen && isMasterAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
           <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-sky-500/40 p-6 shadow-2xl relative overflow-hidden">
             {/* Header */}
@@ -4187,7 +4197,7 @@ export const AdminConsole: React.FC = () => {
       )}
 
       {/* Per-Tournament Limits & Waiting List Modal */}
-      {isTournamentLimitsModalOpen && (
+      {isTournamentLimitsModalOpen && isMasterAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
           <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden">
             <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
@@ -4311,7 +4321,7 @@ export const AdminConsole: React.FC = () => {
       />
 
       {/* Modal 7: Per-Tournament Bid Increment Slab Rules */}
-      {isSlabsModalOpen && (
+      {isSlabsModalOpen && isMasterAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
           <div className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-purple-500/40 shadow-2xl p-6 relative max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
@@ -4634,7 +4644,7 @@ export const AdminConsole: React.FC = () => {
 
             <div className="overflow-y-auto py-4 space-y-5 flex-1 pr-1">
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
-                <strong>Dual Login Enabled:</strong> Your Master Passcode login always stays active. Any email added below can sign in on the <strong>Email Sign-In</strong> tab as either <strong>Master Admin</strong> (same full control as Master Passcode) or <strong>Manager</strong> (manages players, waitlist, registration ON/OFF &amp; live auction without Reset/Clear/Delete powers).
+                <strong>Dual Login Enabled:</strong> Your Master Passcode login always stays active. Any email added below can sign in on the <strong>Email Sign-In</strong> tab as either <strong>Master Admin</strong> (same full control as Master Passcode) or <strong>Manager</strong> (can manage players/waitlist, CSV download, and Franchise / Live Bidding only — without Reset Sales, Tournament Rules/Limits, or Edit Teams).
               </div>
 
               {/* Add / Update Email Account Form */}

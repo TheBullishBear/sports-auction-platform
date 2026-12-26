@@ -31,7 +31,7 @@ const parseViewFromUrl = (): ActiveView => {
 };
 
 export const AppContent: React.FC = () => {
-  const { isEffectiveAdmin } = useAuction();
+  const { isEffectiveAdmin, adminRole } = useAuction();
   const { selectMatch } = useCricket();
   const [currentView, setCurrentView] = useState<ActiveView>(parseViewFromUrl);
 
@@ -132,29 +132,33 @@ export const AppContent: React.FC = () => {
                 Registration
               </button>
 
-              <span className="text-slate-600 mx-1">|</span>
+              {adminRole === 'MASTER_ADMIN' && (
+                <>
+                  <span className="text-slate-600 mx-1">|</span>
 
-              <span className="text-slate-500 font-mono">Cricket:</span>
-              <button
-                onClick={() => handleSelectView('cricket-scorer')}
-                className={`hover:underline ${currentView === 'cricket-scorer' ? 'text-emerald-400 font-bold' : ''}`}
-              >
-                Scorer Desk
-              </button>
-              <span>•</span>
-              <button
-                onClick={() => handleSelectView('cricket-match')}
-                className={`hover:underline ${currentView === 'cricket-match' ? 'text-rose-400 font-bold' : ''}`}
-              >
-                Match Center
-              </button>
-              <span>•</span>
-              <button
-                onClick={() => handleSelectView('cricket-tournament')}
-                className={`hover:underline ${currentView === 'cricket-tournament' ? 'text-amber-400 font-bold' : ''}`}
-              >
-                Tournaments
-              </button>
+                  <span className="text-slate-500 font-mono">Cricket:</span>
+                  <button
+                    onClick={() => handleSelectView('cricket-scorer')}
+                    className={`hover:underline ${currentView === 'cricket-scorer' ? 'text-emerald-400 font-bold' : ''}`}
+                  >
+                    Scorer Desk
+                  </button>
+                  <span>•</span>
+                  <button
+                    onClick={() => handleSelectView('cricket-match')}
+                    className={`hover:underline ${currentView === 'cricket-match' ? 'text-rose-400 font-bold' : ''}`}
+                  >
+                    Match Center
+                  </button>
+                  <span>•</span>
+                  <button
+                    onClick={() => handleSelectView('cricket-tournament')}
+                    className={`hover:underline ${currentView === 'cricket-tournament' ? 'text-amber-400 font-bold' : ''}`}
+                  >
+                    Tournaments
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </footer>
