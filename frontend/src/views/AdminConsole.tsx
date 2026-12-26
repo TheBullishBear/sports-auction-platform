@@ -113,6 +113,9 @@ export const AdminConsole: React.FC = () => {
   const [accessFormPassword, setAccessFormPassword] = useState<string>('');
   const [isSavingAccount, setIsSavingAccount] = useState<boolean>(false);
   const [accessError, setAccessError] = useState<string | null>(null);
+  const [needsMasterReauth, setNeedsMasterReauth] = useState<boolean>(false);
+  const [inlineMasterPasscode, setInlineMasterPasscode] = useState<string>('');
+  const [isVerifyingInlineMaster, setIsVerifyingInlineMaster] = useState<boolean>(false);
   const [resettingPasswordId, setResettingPasswordId] = useState<string | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState<string>('');
 
@@ -253,23 +256,28 @@ export const AdminConsole: React.FC = () => {
       ? `${window.location.protocol}//${window.location.hostname}:4000`
       : '';
 
-  const getMasterAuthHeaders = (): Record<string, string> => {
+  const getMasterAuthHeaders = (overrideToken?: string): Record<string, string> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (adminToken) headers['x-admin-token'] = adminToken;
+    const tok = overrideToken || adminToken;
+    if (tok) headers['x-admin-token'] = tok;
     return headers;
   };
 
-  const loadAccessAccounts = async () => {
+  const loadAccessAccounts = async (overrideToken?: string) => {
     setIsLoadingAccounts(true);
     setAccessError(null);
     try {
       const res = await fetch(`${getApiBase()}/api/admin/accounts`, {
-        headers: getMasterAuthHeaders(),
+        headers: getMasterAuthHeaders(overrideToken),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         setAccessAccounts(data.accounts || []);
+        setNeedsMasterReauth(false);
       } else {
+        if (res.status === 401 || res.status === 403) {
+          setNeedsMasterReauth(true);
+        }
         setAccessError(data.message || 'Unable to load access accounts. Please re-verify Master Passcode.');
       }
     } catch {
@@ -282,9 +290,47 @@ export const AdminConsole: React.FC = () => {
   const openAccessControlModal = () => {
     setIsAccessModalOpen(true);
     setAccessError(null);
+    setNeedsMasterReauth(!adminToken);
+    setInlineMasterPasscode('');
     setResettingPasswordId(null);
     setResetPasswordValue('');
     loadAccessAccounts();
+  };
+
+  const handleInlineMasterVerify = async () => {
+    if (!inlineMasterPasscode.trim()) {
+      setAccessError('Please enter your Master Passcode.');
+      return;
+    }
+    setIsVerifyingInlineMaster(true);
+    setAccessError(null);
+    try {
+      const res = await fetch(`${getApiBase()}/api/admin/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: inlineMasterPasscode.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.token) {
+        setAdminAuth({
+          authenticated: true,
+          role: data.role || 'MASTER_ADMIN',
+          email: data.email || null,
+          token: data.token,
+        });
+        setPasscode(inlineMasterPasscode.trim());
+        setNeedsMasterReauth(false);
+        setInlineMasterPasscode('');
+        await loadAccessAccounts(data.token);
+        showFeedback('Master session verified. You can now save email accounts.');
+      } else {
+        setAccessError(data.message || 'Invalid Master Passcode.');
+      }
+    } catch {
+      setAccessError('Unable to verify Master Passcode.');
+    } finally {
+      setIsVerifyingInlineMaster(false);
+    }
   };
 
   const handleGrantEmailAccess = async (e: React.FormEvent) => {
@@ -300,14 +346,18 @@ export const AdminConsole: React.FC = () => {
           name: accessFormName.trim() || undefined,
           role: accessFormRole,
           password: accessFormPassword,
-          masterPasscode: passcode.trim() || undefined,
+          masterPasscode: (passcode || inlineMasterPasscode).trim() || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (res.status === 401 || res.status === 403) {
+          setNeedsMasterReauth(true);
+        }
         setAccessError(data.message || 'Failed to save email access.');
         return;
       }
+      setNeedsMasterReauth(false);
       setAccessAccounts(data.accounts || []);
       setAccessFormEmail('');
       setAccessFormName('');
@@ -4669,8 +4719,27 @@ export const AdminConsole: React.FC = () => {
                 </div>
 
                 {accessError && (
-                  <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 font-semibold">
-                    {accessError}
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 font-semibold space-y-2.5">
+                    <div>{accessError}</div>
+                    {needsMasterReauth && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <input
+                          type="password"
+                          value={inlineMasterPasscode}
+                          onChange={(e) => setInlineMasterPasscode(e.target.value)}
+                          placeholder="Enter Master Passcode to unlock..."
+                          className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-slate-900 border border-amber-400/50 text-white text-xs font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleInlineMasterVerify}
+                          disabled={isVerifyingInlineMaster}
+                          className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase cursor-pointer disabled:opacity-50"
+                        >
+                          {isVerifyingInlineMaster ? 'Verifying...' : 'Confirm Master Passcode'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 

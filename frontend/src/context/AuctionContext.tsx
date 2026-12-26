@@ -301,7 +301,12 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   useEffect(() => {
-    if (!isAdmin || !adminToken) return;
+    if (!isAdmin) return;
+    if (!adminToken) {
+      // Clear legacy tokenless sessions from before Access Control so user gets a signed token
+      setAdminAuth({ authenticated: false });
+      return;
+    }
     fetch(`${getApiBase()}/api/admin/session`, {
       headers: { 'x-admin-token': adminToken },
     })
