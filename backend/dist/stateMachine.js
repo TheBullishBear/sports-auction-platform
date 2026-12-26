@@ -405,7 +405,7 @@ class AuctionStateMachine {
             };
         }
     }
-    // Action 8: Auctioneer edits player name, role, basePrice, country, villageName, tournament, photo
+    // Action 8: Auctioneer edits player name, role, basePrice, country, villageName, contactNumber, alternateNumber, tournament, photo
     updatePlayerDetails(playerId, updates) {
         const player = this.db.getPlayer(playerId);
         if (!player) {
@@ -423,6 +423,20 @@ class AuctionStateMachine {
             partial.villageName = trimmed || undefined;
             if (trimmed)
                 partial.city = trimmed;
+        }
+        if (updates.contactNumber !== undefined) {
+            const digits = updates.contactNumber.replace(/\D/g, '').trim();
+            if (digits && !/^\d{10}$/.test(digits)) {
+                return { success: false, message: 'Contact Number must be exactly 10 digits.' };
+            }
+            partial.contactNumber = digits || undefined;
+        }
+        if (updates.alternateNumber !== undefined) {
+            const digits = updates.alternateNumber.replace(/\D/g, '').trim();
+            if (digits && !/^\d{10}$/.test(digits)) {
+                return { success: false, message: 'Alternate Number must be exactly 10 digits.' };
+            }
+            partial.alternateNumber = digits || undefined;
         }
         if (updates.tournamentId !== undefined) {
             partial.tournamentId = updates.tournamentId.trim() || undefined;

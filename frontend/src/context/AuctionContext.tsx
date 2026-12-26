@@ -57,6 +57,8 @@ interface AuctionContextType {
       basePrice?: number;
       country?: string;
       villageName?: string;
+      contactNumber?: string;
+      alternateNumber?: string;
       tournamentId?: string;
       tournamentName?: string;
       avatarUrl?: string;
@@ -544,6 +546,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         basePrice?: number;
         country?: string;
         villageName?: string;
+        contactNumber?: string;
+        alternateNumber?: string;
         tournamentId?: string;
         tournamentName?: string;
         avatarUrl?: string;

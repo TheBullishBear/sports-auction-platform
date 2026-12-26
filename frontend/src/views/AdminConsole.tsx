@@ -241,6 +241,8 @@ export const AdminConsole: React.FC = () => {
   const [playerRole, setPlayerRole] = useState<string>('Batter');
   const [playerCountry, setPlayerCountry] = useState<string>('');
   const [playerVillageName, setPlayerVillageName] = useState<string>('');
+  const [playerContactNumber, setPlayerContactNumber] = useState<string>('');
+  const [playerAlternateNumber, setPlayerAlternateNumber] = useState<string>('');
   const [playerTournamentId, setPlayerTournamentId] = useState<string>('');
   const [playerAvatarUrl, setPlayerAvatarUrl] = useState<string>('');
   const [playerBasePrice, setPlayerBasePrice] = useState<number>(20000000);
@@ -833,10 +835,13 @@ export const AdminConsole: React.FC = () => {
 
   const openEditPlayerModal = (p: Player) => {
     setEditingPlayer(p);
+    setEditPlayerError(null);
     setPlayerName(p.name);
     setPlayerRole(p.role);
     setPlayerCountry(p.country);
     setPlayerVillageName(p.villageName || p.city || '');
+    setPlayerContactNumber(p.contactNumber || '');
+    setPlayerAlternateNumber(p.alternateNumber || '');
     setPlayerTournamentId(p.tournamentId || '');
     setPlayerAvatarUrl(p.avatarUrl || '');
     setPlayerBasePrice(p.basePrice);
@@ -858,6 +863,16 @@ export const AdminConsole: React.FC = () => {
       setEditPlayerError('Player name is required.');
       return;
     }
+    const cleanContact = playerContactNumber.replace(/\D/g, '').trim();
+    if (cleanContact && !/^\d{10}$/.test(cleanContact)) {
+      setEditPlayerError('Contact Number must be exactly 10 digits.');
+      return;
+    }
+    const cleanAlternate = playerAlternateNumber.replace(/\D/g, '').trim();
+    if (cleanAlternate && !/^\d{10}$/.test(cleanAlternate)) {
+      setEditPlayerError('Alternate Number must be exactly 10 digits.');
+      return;
+    }
     setEditPlayerError(null);
     setIsSavingPlayer(true);
     try {
@@ -867,6 +882,8 @@ export const AdminConsole: React.FC = () => {
         role: playerRole,
         country: playerCountry.trim(),
         villageName: playerVillageName.trim(),
+        contactNumber: cleanContact,
+        alternateNumber: cleanAlternate,
         tournamentId: playerTournamentId,
         tournamentName: selectedTourn?.name ? formatTournamentName(selectedTourn.name) : '',
         avatarUrl: playerAvatarUrl.trim() || undefined,
@@ -3405,6 +3422,38 @@ export const AdminConsole: React.FC = () => {
                   placeholder="e.g. Rampur, Kheda"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
                 />
+              </div>
+
+              {/* Contact & Alternate Numbers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Contact Number (WhatsApp)
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={playerContactNumber}
+                    onChange={(e) => setPlayerContactNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit WhatsApp number"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-semibold focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Alternate Number (WhatsApp)
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={playerAlternateNumber}
+                    onChange={(e) => setPlayerAlternateNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit alternate number"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono text-sm font-semibold focus:outline-none focus:border-amber-400"
+                  />
+                </div>
               </div>
 
               {/* Tournament */}

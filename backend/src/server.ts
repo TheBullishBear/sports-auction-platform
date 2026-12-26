@@ -556,6 +556,8 @@ io.on('connection', (socket: Socket) => {
         basePrice?: number;
         country?: string;
         villageName?: string;
+        contactNumber?: string;
+        alternateNumber?: string;
         tournamentId?: string;
         tournamentName?: string;
         avatarUrl?: string;
