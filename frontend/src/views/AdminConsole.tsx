@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Gavel,
   Play,
@@ -1180,34 +1180,43 @@ export const AdminConsole: React.FC = () => {
     }
   };
 
-  // Filtered players catalogue
-  const filteredPlayers = playersQueue.filter((p) => {
-    if (playerSearchQuery.trim()) {
-      const q = playerSearchQuery.toLowerCase();
-      const matchName = p.name.toLowerCase().includes(q);
-      const matchCountry = p.country.toLowerCase().includes(q);
-      const matchVillage = (p.villageName || p.city || '').toLowerCase().includes(q);
-      const matchRole = p.role.toLowerCase().includes(q);
-      const matchPhone = (p.contactNumber || '').toLowerCase().includes(q) || (p.alternateNumber || '').toLowerCase().includes(q);
-      if (!matchName && !matchCountry && !matchVillage && !matchRole && !matchPhone) return false;
-    }
-    if (playerRoleFilter !== 'ALL' && p.role !== playerRoleFilter) {
-      return false;
-    }
-    if (playerStatusFilter !== 'ALL') {
-      if (playerStatusFilter === 'UPCOMING' && p.status !== 'UPCOMING') return false;
-      if (playerStatusFilter === 'SOLD' && p.status !== 'SOLD') return false;
-      if (playerStatusFilter === 'UNSOLD' && p.status !== 'UNSOLD') return false;
-    }
-    if (playerTournamentFilter !== 'ALL') {
-      if (p.tournamentId !== playerTournamentFilter) return false;
-    }
-    if (playerRegStatusFilter !== 'ALL') {
-      const regStatus = p.registrationStatus || 'CONFIRMED';
-      if (regStatus !== playerRegStatusFilter) return false;
-    }
-    return true;
-  });
+  // Filtered players catalogue (memoized so live bid deltas don't re-filter/re-sort 275+ rows)
+  const filteredPlayers = useMemo(() => {
+    return playersQueue.filter((p) => {
+      if (playerSearchQuery.trim()) {
+        const q = playerSearchQuery.toLowerCase();
+        const matchName = p.name.toLowerCase().includes(q);
+        const matchCountry = p.country.toLowerCase().includes(q);
+        const matchVillage = (p.villageName || p.city || '').toLowerCase().includes(q);
+        const matchRole = p.role.toLowerCase().includes(q);
+        const matchPhone = (p.contactNumber || '').toLowerCase().includes(q) || (p.alternateNumber || '').toLowerCase().includes(q);
+        if (!matchName && !matchCountry && !matchVillage && !matchRole && !matchPhone) return false;
+      }
+      if (playerRoleFilter !== 'ALL' && p.role !== playerRoleFilter) {
+        return false;
+      }
+      if (playerStatusFilter !== 'ALL') {
+        if (playerStatusFilter === 'UPCOMING' && p.status !== 'UPCOMING') return false;
+        if (playerStatusFilter === 'SOLD' && p.status !== 'SOLD') return false;
+        if (playerStatusFilter === 'UNSOLD' && p.status !== 'UNSOLD') return false;
+      }
+      if (playerTournamentFilter !== 'ALL') {
+        if (p.tournamentId !== playerTournamentFilter) return false;
+      }
+      if (playerRegStatusFilter !== 'ALL') {
+        const regStatus = p.registrationStatus || 'CONFIRMED';
+        if (regStatus !== playerRegStatusFilter) return false;
+      }
+      return true;
+    });
+  }, [
+    playersQueue,
+    playerSearchQuery,
+    playerRoleFilter,
+    playerStatusFilter,
+    playerTournamentFilter,
+    playerRegStatusFilter,
+  ]);
 
   const handleSortPlayers = (key: 'lot' | 'name' | 'role' | 'village' | 'status') => {
     if (playerSortKey === key) {
@@ -1229,43 +1238,51 @@ export const AdminConsole: React.FC = () => {
     );
   };
 
-  const sortedPlayers = [...filteredPlayers].sort((a, b) => {
-    const dir = playerSortDir === 'asc' ? 1 : -1;
-    let cmp = 0;
-    if (playerSortKey === 'lot') {
-      cmp = a.orderIndex - b.orderIndex;
-    } else if (playerSortKey === 'name') {
-      cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
-    } else if (playerSortKey === 'role') {
-      cmp = (a.role || '').localeCompare(b.role || '', undefined, { sensitivity: 'base' });
-    } else if (playerSortKey === 'village') {
-      const va = (a.villageName || a.city || a.country || '').trim();
-      const vb = (b.villageName || b.city || b.country || '').trim();
-      cmp = va.localeCompare(vb, undefined, { sensitivity: 'base' });
-    } else if (playerSortKey === 'status') {
-      const statusRank = (p: Player) => {
-        if ((p.registrationStatus || 'CONFIRMED') === 'WAITING') return `2-WAITING`;
-        if (p.status === 'SOLD') return `1-SOLD-${String(p.soldPrice || 0).padStart(12, '0')}`;
-        if (p.status === 'UNSOLD') return `3-UNSOLD`;
-        return `0-CONFIRMED`;
-      };
-      cmp = statusRank(a).localeCompare(statusRank(b));
-    }
-    if (cmp !== 0) return cmp * dir;
-    return (a.orderIndex - b.orderIndex) * dir;
-  });
+  const sortedPlayers = useMemo(() => {
+    return [...filteredPlayers].sort((a, b) => {
+      const dir = playerSortDir === 'asc' ? 1 : -1;
+      let cmp = 0;
+      if (playerSortKey === 'lot') {
+        cmp = a.orderIndex - b.orderIndex;
+      } else if (playerSortKey === 'name') {
+        cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+      } else if (playerSortKey === 'role') {
+        cmp = (a.role || '').localeCompare(b.role || '', undefined, { sensitivity: 'base' });
+      } else if (playerSortKey === 'village') {
+        const va = (a.villageName || a.city || a.country || '').trim();
+        const vb = (b.villageName || b.city || b.country || '').trim();
+        cmp = va.localeCompare(vb, undefined, { sensitivity: 'base' });
+      } else if (playerSortKey === 'status') {
+        const statusRank = (p: Player) => {
+          if ((p.registrationStatus || 'CONFIRMED') === 'WAITING') return `2-WAITING`;
+          if (p.status === 'SOLD') return `1-SOLD-${String(p.soldPrice || 0).padStart(12, '0')}`;
+          if (p.status === 'UNSOLD') return `3-UNSOLD`;
+          return `0-CONFIRMED`;
+        };
+        cmp = statusRank(a).localeCompare(statusRank(b));
+      }
+      if (cmp !== 0) return cmp * dir;
+      return (a.orderIndex - b.orderIndex) * dir;
+    });
+  }, [filteredPlayers, playerSortKey, playerSortDir]);
 
   // Compute waitlist position across all tournaments for badges
-  const waitlistPositionById = new Map<string, number>();
-  tournaments.forEach((t) => {
-    const tStats = getTournamentCapacityStats(playersQueue, t);
-    tStats.waitlistPositionMap.forEach((pos, id) => waitlistPositionById.set(id, pos));
-  });
-  const selectedTournamentObj =
-    playerTournamentFilter !== 'ALL' ? tournaments.find((t) => t.id === playerTournamentFilter) || null : null;
-  const selectedTournamentStats = selectedTournamentObj
-    ? getTournamentCapacityStats(playersQueue, selectedTournamentObj)
-    : null;
+  const waitlistPositionById = useMemo(() => {
+    const map = new Map<string, number>();
+    tournaments.forEach((t) => {
+      const tStats = getTournamentCapacityStats(playersQueue, t);
+      tStats.waitlistPositionMap.forEach((pos, id) => map.set(id, pos));
+    });
+    return map;
+  }, [tournaments, playersQueue]);
+  const selectedTournamentObj = useMemo(
+    () => (playerTournamentFilter !== 'ALL' ? tournaments.find((t) => t.id === playerTournamentFilter) || null : null),
+    [playerTournamentFilter, tournaments]
+  );
+  const selectedTournamentStats = useMemo(
+    () => (selectedTournamentObj ? getTournamentCapacityStats(playersQueue, selectedTournamentObj) : null),
+    [playersQueue, selectedTournamentObj]
+  );
 
   const isRegistrationOpen = session.isRegistrationOpen !== false;
 

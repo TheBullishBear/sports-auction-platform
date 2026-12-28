@@ -3,6 +3,7 @@ import { io, Socket } from 'socket.io-client';
 import confetti from 'canvas-confetti';
 import {
   LiveStateSnapshot,
+  LiveBidDelta,
   BidLedgerEntry,
   Team,
   Player,
@@ -345,8 +346,10 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     let isDisposed = false;
     let receivedSocketSnapshot = false;
+    let currentPlayerIdOnClient: string | null = null;
 
     const applySnapshot = (nextSnapshot: LiveStateSnapshot) => {
+      currentPlayerIdOnClient = nextSnapshot.currentPlayer?.id ?? null;
       setSnapshot(nextSnapshot);
       if (nextSnapshot.teams && nextSnapshot.teams.length > 0) {
         setActiveTeamId((prev) => {
@@ -393,6 +396,56 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       receivedSocketSnapshot = true;
       applySnapshot(payload.snapshot);
       audioEffects.playBidBeep();
+    });
+
+    socket.on('bid:delta', (delta: LiveBidDelta) => {
+      receivedSocketSnapshot = true;
+      if (currentPlayerIdOnClient !== delta.playerId) {
+        fetch(`${getApiBase()}/api/snapshot`, { cache: 'no-store' })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((fresh: LiveStateSnapshot | null) => {
+            if (!isDisposed && fresh) {
+              applySnapshot(fresh);
+            }
+          })
+          .catch(() => {});
+        return;
+      }
+
+      setSnapshot((prev) => {
+        if (!prev || !prev.currentPlayer || prev.currentPlayer.id !== delta.playerId) {
+          return prev;
+        }
+        const nextCurrentPlayer: Player = {
+          ...prev.currentPlayer,
+          currentBid: delta.currentBid,
+          currentHighBidderId: delta.currentHighBidderId,
+        };
+        let nextBidHistory = prev.bidHistory;
+        if (delta.bidHistory !== undefined) {
+          nextBidHistory = delta.bidHistory;
+        } else if (delta.bid) {
+          const incomingBid = delta.bid;
+          const alreadyExists = prev.bidHistory.some((b) => b.id === incomingBid.id);
+          nextBidHistory = alreadyExists ? prev.bidHistory : [...prev.bidHistory, incomingBid];
+        }
+        return {
+          ...prev,
+          session: {
+            ...prev.session,
+            ...delta.sessionPatch,
+          },
+          currentPlayer: nextCurrentPlayer,
+          currentHighBid: delta.sessionPatch.lastHighBid,
+          nextMinimumBid: delta.nextMinimumBid,
+          nextIncrement: delta.nextIncrement,
+          bidHistory: nextBidHistory,
+        };
+      });
+
+      if (delta.bid) {
+        audioEffects.playBidBeep();
+      }
     });
 
     socket.on(

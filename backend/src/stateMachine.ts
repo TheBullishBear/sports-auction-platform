@@ -7,12 +7,14 @@ import {
   BidLedgerEntry,
   AuctionSession,
   LiveStateSnapshot,
+  LiveBidDelta,
   AuctionStatus,
   BidIncrementSlab,
 } from './types';
 
 export type StateChangeCallback = (snapshot: LiveStateSnapshot) => void;
 export type BidAcceptedCallback = (entry: BidLedgerEntry, snapshot: LiveStateSnapshot) => void;
+export type BidDeltaCallback = (delta: LiveBidDelta) => void;
 export type HammerTickCallback = (phase: string, message: string) => void;
 
 export class AuctionStateMachine {
@@ -21,6 +23,7 @@ export class AuctionStateMachine {
   private timerInterval: NodeJS.Timeout | null = null;
   private onStateChange: StateChangeCallback | null = null;
   private onBidAccepted: BidAcceptedCallback | null = null;
+  private onBidDelta: BidDeltaCallback | null = null;
   private onHammerTick: HammerTickCallback | null = null;
   private recentSales: { player: Player; team: Team; price: number; timestamp: number }[] = [];
 
@@ -32,11 +35,13 @@ export class AuctionStateMachine {
   public subscribe(
     onStateChange: StateChangeCallback,
     onBidAccepted: BidAcceptedCallback,
-    onHammerTick: HammerTickCallback
+    onHammerTick: HammerTickCallback,
+    onBidDelta?: BidDeltaCallback
   ): void {
     this.onStateChange = onStateChange;
     this.onBidAccepted = onBidAccepted;
     this.onHammerTick = onHammerTick;
+    this.onBidDelta = onBidDelta || null;
   }
 
   public toLightweightPlayer(p: Player): Player {
@@ -47,6 +52,16 @@ export class AuctionStateMachine {
       };
     }
     return p;
+  }
+
+  public toLightweightTeam(t: Team): Team {
+    if (t.logo && t.logo.startsWith('data:')) {
+      return {
+        ...t,
+        logo: `/api/teams/${encodeURIComponent(t.id)}/logo?v=${t.logo.length}`,
+      };
+    }
+    return t;
   }
 
   public getSnapshot(): LiveStateSnapshot {
@@ -73,13 +88,60 @@ export class AuctionStateMachine {
       nextMinimumBid,
       nextIncrement,
       bidHistory,
-      teams: this.db.getAllTeams(),
+      teams: this.db.getAllTeams().map((t) => this.toLightweightTeam(t)),
       playersQueue: this.db.getAllPlayers().map((p) => this.toLightweightPlayer(p)),
       recentSales: this.recentSales.map((s) => ({
         ...s,
         player: this.toLightweightPlayer(s.player),
+        team: this.toLightweightTeam(s.team),
       })),
     };
+  }
+
+  private buildBidDelta(
+    player: Player,
+    options?: { bid?: BidLedgerEntry; includeBidHistory?: boolean }
+  ): LiveBidDelta {
+    const session = this.db.getSession();
+    const playerTournamentId = player.tournamentId || session.activeTournamentId;
+    const activeSlabs = playerTournamentId
+      ? this.db.getTournamentConfig(playerTournamentId).incrementSlabs
+      : undefined;
+    const nextMinimumBid = BidRulesEngine.calculateNextMinimumBid(player, activeSlabs);
+    const nextIncrement = BidRulesEngine.calculateIncrement(
+      player.currentBid,
+      player.basePrice,
+      activeSlabs
+    );
+
+    return {
+      playerId: player.id,
+      currentBid: player.currentBid,
+      currentHighBidderId: player.currentHighBidderId,
+      nextMinimumBid,
+      nextIncrement,
+      ...(options?.bid ? { bid: options.bid } : {}),
+      ...(options?.includeBidHistory ? { bidHistory: this.db.getBidsForPlayer(player.id) } : {}),
+      sessionPatch: {
+        status: session.status,
+        hammerPhase: session.hammerPhase,
+        lastBidTimestamp: session.lastBidTimestamp,
+        lastHighBid: session.lastHighBid,
+      },
+    };
+  }
+
+  private notifyBidDelta(
+    player: Player,
+    options?: { bid?: BidLedgerEntry; includeBidHistory?: boolean }
+  ): void {
+    if (this.onBidDelta) {
+      this.onBidDelta(this.buildBidDelta(player, options));
+    } else if (options?.bid && this.onBidAccepted) {
+      this.onBidAccepted(options.bid, this.getSnapshot());
+    } else {
+      this.notifyStateChange();
+    }
   }
 
   private notifyStateChange(): void {
@@ -155,14 +217,17 @@ export class AuctionStateMachine {
 
     this.stopTimer();
 
-    this.db.updateSession({
-      status: 'BIDDING_ACTIVE',
-      timerSeconds: 0,
-      isPaused: false,
-      hammerPhase: 0,
-    });
+    this.db.updateSession(
+      {
+        status: 'BIDDING_ACTIVE',
+        timerSeconds: 0,
+        isPaused: false,
+        hammerPhase: 0,
+      },
+      true
+    );
 
-    this.notifyStateChange();
+    this.notifyBidDelta(player);
 
     return { success: true, message: `Bidding opened for ${player.name}.` };
   }
@@ -211,23 +276,31 @@ export class AuctionStateMachine {
         serverLatencyMs: Date.now() - startTime,
       };
 
-      // Atomic state updates
+      // Atomic state updates (non-blocking disk persistence on hot bid path)
       this.db.appendLedgerEntry(ledgerEntry);
-      this.db.updatePlayer(playerId, {
-        currentBid: bidAmount,
-        currentHighBidderId: team.id,
-      });
+      const updatedPlayer = this.db.updatePlayer(
+        playerId,
+        {
+          currentBid: bidAmount,
+          currentHighBidderId: team.id,
+        },
+        { fast: true }
+      );
 
-      this.db.updateSession({
-        status: 'BIDDING_ACTIVE',
-        hammerPhase: 0,
-        lastBidTimestamp: Date.now(),
-        lastHighBid: ledgerEntry,
-      });
+      this.db.updateSession(
+        {
+          status: 'BIDDING_ACTIVE',
+          hammerPhase: 0,
+          lastBidTimestamp: Date.now(),
+          lastHighBid: ledgerEntry,
+        },
+        true
+      );
 
-      const snapshot = this.getSnapshot();
-
-      if (this.onBidAccepted) {
+      if (this.onBidDelta) {
+        this.onBidDelta(this.buildBidDelta(updatedPlayer, { bid: ledgerEntry }));
+      } else if (this.onBidAccepted) {
+        const snapshot = this.getSnapshot();
         this.onBidAccepted(ledgerEntry, snapshot);
       }
 
@@ -262,19 +335,26 @@ export class AuctionStateMachine {
       const remaining = this.db.getBidsForPlayer(playerId);
       const prevBid = remaining.length > 0 ? remaining[remaining.length - 1] : null;
 
-      this.db.updatePlayer(playerId, {
-        currentBid: prevBid ? prevBid.bidAmount : 0,
-        currentHighBidderId: prevBid ? prevBid.teamId : null,
-      });
+      const updatedPlayer = this.db.updatePlayer(
+        playerId,
+        {
+          currentBid: prevBid ? prevBid.bidAmount : 0,
+          currentHighBidderId: prevBid ? prevBid.teamId : null,
+        },
+        { fast: true }
+      );
 
-      this.db.updateSession({
-        status: session.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
-        hammerPhase: 0,
-        lastHighBid: prevBid,
-        lastBidTimestamp: prevBid ? prevBid.timestamp : null,
-      });
+      this.db.updateSession(
+        {
+          status: session.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
+          hammerPhase: 0,
+          lastHighBid: prevBid,
+          lastBidTimestamp: prevBid ? prevBid.timestamp : null,
+        },
+        true
+      );
 
-      this.notifyStateChange();
+      this.notifyBidDelta(updatedPlayer, { includeBidHistory: true });
       return {
         success: true,
         message: prevBid
@@ -314,17 +394,24 @@ export class AuctionStateMachine {
         if (bidsForPlayer.length > 0) {
           this.db.removeLedgerEntriesByIds(bidsForPlayer.map((b) => b.id));
         }
-        this.db.updatePlayer(playerId, {
-          currentBid: 0,
-          currentHighBidderId: null,
-        });
-        this.db.updateSession({
-          status: currentSession.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
-          hammerPhase: 0,
-          lastHighBid: null,
-          lastBidTimestamp: null,
-        });
-        this.notifyStateChange();
+        const clearedPlayer = this.db.updatePlayer(
+          playerId,
+          {
+            currentBid: 0,
+            currentHighBidderId: null,
+          },
+          { fast: true }
+        );
+        this.db.updateSession(
+          {
+            status: currentSession.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
+            hammerPhase: 0,
+            lastHighBid: null,
+            lastBidTimestamp: null,
+          },
+          true
+        );
+        this.notifyBidDelta(clearedPlayer, { includeBidHistory: true });
         return {
           success: true,
           message: `Cleared active bids for ${player.name}.`,
@@ -386,19 +473,26 @@ export class AuctionStateMachine {
         this.db.appendLedgerEntry(activeEntry);
       }
 
-      this.db.updatePlayer(playerId, {
-        currentBid: nextAmount,
-        currentHighBidderId: targetTeam.id,
-      });
+      const updatedPlayer = this.db.updatePlayer(
+        playerId,
+        {
+          currentBid: nextAmount,
+          currentHighBidderId: targetTeam.id,
+        },
+        { fast: true }
+      );
 
-      this.db.updateSession({
-        status: currentSession.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
-        hammerPhase: 0,
-        lastHighBid: activeEntry,
-        lastBidTimestamp: activeEntry.timestamp,
-      });
+      this.db.updateSession(
+        {
+          status: currentSession.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
+          hammerPhase: 0,
+          lastHighBid: activeEntry,
+          lastBidTimestamp: activeEntry.timestamp,
+        },
+        true
+      );
 
-      this.notifyStateChange();
+      this.notifyBidDelta(updatedPlayer, { includeBidHistory: true });
       return {
         success: true,
         message: `Updated live bid to ${BidRulesEngine.formatINR(nextAmount)} by ${targetTeam.name} (${targetTeam.code}).`,
@@ -422,16 +516,16 @@ export class AuctionStateMachine {
       if (!player) return { success: false, message: 'Player not found.' };
 
       if (action === 'GOING_1') {
-        this.db.updateSession({ status: 'HAMMER_GOING_1', hammerPhase: 1 });
+        this.db.updateSession({ status: 'HAMMER_GOING_1', hammerPhase: 1 }, true);
         if (this.onHammerTick) this.onHammerTick('GOING_1', `Going Once for ₹${(player.currentBid / 10000000).toFixed(2)} Cr!`);
-        this.notifyStateChange();
+        this.notifyBidDelta(player);
         return { success: true, message: 'Going once.' };
       }
 
       if (action === 'GOING_2') {
-        this.db.updateSession({ status: 'HAMMER_GOING_2', hammerPhase: 2 });
+        this.db.updateSession({ status: 'HAMMER_GOING_2', hammerPhase: 2 }, true);
         if (this.onHammerTick) this.onHammerTick('GOING_2', `Going Twice for ₹${(player.currentBid / 10000000).toFixed(2)} Cr! Final Call!`);
-        this.notifyStateChange();
+        this.notifyBidDelta(player);
         return { success: true, message: 'Going twice.' };
       }
 

@@ -38,6 +38,13 @@ export class DatabaseManager {
   private teamsFilePath: string;
   private sessionFilePath: string;
   private pgStore = PgStore.getInstance();
+  private playersWriteTimer: NodeJS.Timeout | null = null;
+  private playersWriteInFlight: boolean = false;
+  private playersWritePending: boolean = false;
+  private sessionWriteTimer: NodeJS.Timeout | null = null;
+  private sessionWriteInFlight: boolean = false;
+  private sessionWritePending: boolean = false;
+  private ledgerWriteChain: Promise<void> = Promise.resolve();
 
   private constructor() {
     const dataDir = path.join(__dirname, '..', 'data');
@@ -111,13 +118,56 @@ export class DatabaseManager {
     return { ...this.session };
   }
 
-  public updateSession(partial: Partial<AuctionSession>): AuctionSession {
+  public updateSession(partial: Partial<AuctionSession>, fast: boolean = false): AuctionSession {
     this.session = { ...this.session, ...partial };
-    this.persistSession();
+    if (fast) {
+      this.scheduleSessionJsonWrite();
+      this.pgStore.syncSession({ ...this.session });
+    } else {
+      this.persistSession();
+    }
     return { ...this.session };
   }
 
+  private scheduleSessionJsonWrite(): void {
+    if (this.sessionWriteTimer) {
+      clearTimeout(this.sessionWriteTimer);
+    }
+    this.sessionWriteTimer = setTimeout(() => {
+      this.sessionWriteTimer = null;
+      this.flushSessionJsonAsync();
+    }, 250);
+    if (typeof this.sessionWriteTimer.unref === 'function') {
+      this.sessionWriteTimer.unref();
+    }
+  }
+
+  private flushSessionJsonAsync(): void {
+    if (this.sessionWriteInFlight) {
+      this.sessionWritePending = true;
+      return;
+    }
+    this.sessionWriteInFlight = true;
+    const payload = JSON.stringify(this.session);
+    fs.promises
+      .writeFile(this.sessionFilePath, payload, 'utf8')
+      .catch((err) => {
+        console.error('Failed to write session database asynchronously:', err);
+      })
+      .finally(() => {
+        this.sessionWriteInFlight = false;
+        if (this.sessionWritePending) {
+          this.sessionWritePending = false;
+          this.flushSessionJsonAsync();
+        }
+      });
+  }
+
   private persistSession(): void {
+    if (this.sessionWriteTimer) {
+      clearTimeout(this.sessionWriteTimer);
+      this.sessionWriteTimer = null;
+    }
     try {
       fs.writeFileSync(this.sessionFilePath, JSON.stringify(this.session, null, 2), 'utf8');
     } catch (err) {
@@ -433,6 +483,10 @@ export class DatabaseManager {
   }
 
   private writePlayersJsonOnly(): Player[] {
+    if (this.playersWriteTimer) {
+      clearTimeout(this.playersWriteTimer);
+      this.playersWriteTimer = null;
+    }
     const allPlayers = this.getAllPlayers();
     try {
       fs.writeFileSync(this.playersFilePath, JSON.stringify(allPlayers, null, 2), 'utf8');
@@ -440,6 +494,40 @@ export class DatabaseManager {
       console.error('Failed to write players database to disk:', err);
     }
     return allPlayers;
+  }
+
+  private schedulePlayersJsonWrite(): void {
+    if (this.playersWriteTimer) {
+      clearTimeout(this.playersWriteTimer);
+    }
+    this.playersWriteTimer = setTimeout(() => {
+      this.playersWriteTimer = null;
+      this.flushPlayersJsonAsync();
+    }, 500);
+    if (typeof this.playersWriteTimer.unref === 'function') {
+      this.playersWriteTimer.unref();
+    }
+  }
+
+  private flushPlayersJsonAsync(): void {
+    if (this.playersWriteInFlight) {
+      this.playersWritePending = true;
+      return;
+    }
+    this.playersWriteInFlight = true;
+    const payload = JSON.stringify(this.getAllPlayers());
+    fs.promises
+      .writeFile(this.playersFilePath, payload, 'utf8')
+      .catch((err) => {
+        console.error('Failed to write players database asynchronously:', err);
+      })
+      .finally(() => {
+        this.playersWriteInFlight = false;
+        if (this.playersWritePending) {
+          this.playersWritePending = false;
+          this.flushPlayersJsonAsync();
+        }
+      });
   }
 
   public persistPlayersToDisk(): void {
@@ -452,12 +540,17 @@ export class DatabaseManager {
     this.pgStore.upsertPlayer(player);
   }
 
-  public updatePlayer(id: string, partial: Partial<Player>): Player {
+  public updatePlayer(id: string, partial: Partial<Player>, options?: { fast?: boolean }): Player {
     const p = this.players.get(id);
     if (!p) throw new Error(`Player ${id} not found`);
     const updated = { ...p, ...partial };
     this.players.set(id, updated);
-    this.persistSinglePlayer(updated);
+    if (options?.fast) {
+      this.schedulePlayersJsonWrite();
+      this.pgStore.upsertPlayer(updated);
+    } else {
+      this.persistSinglePlayer(updated);
+    }
     return { ...updated };
   }
 
@@ -1042,22 +1135,24 @@ export class DatabaseManager {
 
   public appendLedgerEntry(entry: BidLedgerEntry): void {
     this.ledger.push(entry);
-    // Persist to immutable append-only JSONL
-    try {
-      fs.appendFileSync(this.ledgerFilePath, JSON.stringify(entry) + '\n', 'utf8');
-    } catch (err) {
-      console.error('Failed to write to ledger log:', err);
-    }
+    // Persist asynchronously via sequential chain so bids never block on disk I/O
+    const line = JSON.stringify(entry) + '\n';
+    this.ledgerWriteChain = this.ledgerWriteChain
+      .then(() => fs.promises.appendFile(this.ledgerFilePath, line, 'utf8'))
+      .catch((err) => {
+        console.error('Failed to write to ledger log:', err);
+      });
     this.pgStore.appendLedger(entry);
   }
 
   private rewriteLedgerJsonOnly(): void {
-    try {
-      const lines = this.ledger.map((b) => JSON.stringify(b)).join('\n');
-      fs.writeFileSync(this.ledgerFilePath, lines ? lines + '\n' : '', 'utf8');
-    } catch (err) {
-      console.error('Failed to rewrite ledger log:', err);
-    }
+    const lines = this.ledger.map((b) => JSON.stringify(b)).join('\n');
+    const content = lines ? lines + '\n' : '';
+    this.ledgerWriteChain = this.ledgerWriteChain
+      .then(() => fs.promises.writeFile(this.ledgerFilePath, content, 'utf8'))
+      .catch((err) => {
+        console.error('Failed to rewrite ledger log:', err);
+      });
   }
 
   public updateLedgerEntry(id: string, updates: Partial<BidLedgerEntry>): BidLedgerEntry | null {

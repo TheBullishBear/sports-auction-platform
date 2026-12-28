@@ -129,6 +129,22 @@ export interface LiveStateSnapshot {
   }[];
 }
 
+export interface LiveBidDelta {
+  playerId: string;
+  currentBid: number;
+  currentHighBidderId: string | null;
+  nextMinimumBid: number;
+  nextIncrement: number;
+  bid?: BidLedgerEntry;
+  bidHistory?: BidLedgerEntry[];
+  sessionPatch: {
+    status: AuctionStatus;
+    hammerPhase: number;
+    lastBidTimestamp: number | null;
+    lastHighBid: BidLedgerEntry | null;
+  };
+}
+
 export type AccessRole = 'MASTER_ADMIN' | 'MANAGER';
 
 export interface PublicAccessAccount {

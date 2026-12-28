@@ -55,6 +55,8 @@ stateMachine.subscribe((snapshot) => {
     io.emit('bid:accepted', { bid, snapshot });
 }, (phase, message) => {
     io.emit('hammer:tick', { phase, message, timestamp: Date.now() });
+}, (delta) => {
+    io.emit('bid:delta', delta);
 });
 // REST Diagnostic & Status APIs
 app.get('/api/health', (_req, res) => {
@@ -149,7 +151,22 @@ app.get('/api/snapshot', (_req, res) => {
     res.json(stateMachine.getSnapshot());
 });
 app.get('/api/teams', (_req, res) => {
-    res.json(db.getAllTeams());
+    res.json(db.getAllTeams().map((t) => stateMachine.toLightweightTeam(t)));
+});
+app.get('/api/teams/:id/logo', (req, res) => {
+    const team = db.getTeam(req.params.id);
+    if (!team || !team.logo) {
+        return res.status(404).send('Logo not found');
+    }
+    if (team.logo.startsWith('data:')) {
+        const match = /^data:([^;]+);base64,(.+)$/.exec(team.logo);
+        if (match) {
+            res.setHeader('Content-Type', match[1]);
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            return res.send(Buffer.from(match[2], 'base64'));
+        }
+    }
+    return res.redirect(team.logo);
 });
 app.get('/api/players', (req, res) => {
     const tournamentId = typeof req.query.tournamentId === 'string' ? req.query.tournamentId.trim() : '';
