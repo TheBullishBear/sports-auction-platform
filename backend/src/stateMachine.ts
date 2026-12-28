@@ -235,6 +235,177 @@ export class AuctionStateMachine {
     });
   }
 
+  // Action 3B: Undo the latest active bid on the block (fixes misclicked team/amount immediately)
+  public async undoLastBid(): Promise<{ success: boolean; message: string }> {
+    const session = this.db.getSession();
+    if (!session.currentPlayerId) {
+      return { success: false, message: 'No player is currently on the auction block.' };
+    }
+    const playerId = session.currentPlayerId;
+
+    return await this.db.executeHammerTransaction(playerId, async () => {
+      const player = this.db.getPlayer(playerId);
+      if (!player || player.status !== 'ON_BLOCK') {
+        return { success: false, message: 'Active player is not on the bidding block.' };
+      }
+
+      const bidsForPlayer = this.db.getBidsForPlayer(playerId);
+      if (bidsForPlayer.length === 0 && player.currentBid === 0) {
+        return { success: false, message: 'There are no bids on this player to undo.' };
+      }
+
+      const removed = bidsForPlayer[bidsForPlayer.length - 1];
+      if (removed) {
+        this.db.removeLedgerEntriesByIds([removed.id]);
+      }
+
+      const remaining = this.db.getBidsForPlayer(playerId);
+      const prevBid = remaining.length > 0 ? remaining[remaining.length - 1] : null;
+
+      this.db.updatePlayer(playerId, {
+        currentBid: prevBid ? prevBid.bidAmount : 0,
+        currentHighBidderId: prevBid ? prevBid.teamId : null,
+      });
+
+      this.db.updateSession({
+        status: session.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
+        hammerPhase: 0,
+        lastHighBid: prevBid,
+        lastBidTimestamp: prevBid ? prevBid.timestamp : null,
+      });
+
+      this.notifyStateChange();
+      return {
+        success: true,
+        message: prevBid
+          ? `Undid last bid. Highest bid restored to ${prevBid.teamName} at ${BidRulesEngine.formatINR(prevBid.bidAmount)}.`
+          : `Undid opening bid. ${player.name} is back to awaiting opening bid.`,
+      };
+    });
+  }
+
+  // Action 3C: Edit/correct the current active bid amount or leading team while on block
+  public async editCurrentBid(updates: {
+    bidAmount?: number;
+    teamId?: string;
+  }): Promise<{ success: boolean; message: string }> {
+    const session = this.db.getSession();
+    if (!session.currentPlayerId) {
+      return { success: false, message: 'No player is currently on the auction block.' };
+    }
+    const playerId = session.currentPlayerId;
+
+    return await this.db.executeHammerTransaction(playerId, async () => {
+      const currentSession = this.db.getSession();
+      const player = this.db.getPlayer(playerId);
+      if (!player || player.status !== 'ON_BLOCK') {
+        return { success: false, message: 'Active player is not currently on the auction block.' };
+      }
+
+      const nextAmount =
+        updates.bidAmount !== undefined ? Number(updates.bidAmount) : Number(player.currentBid || 0);
+      if (!Number.isFinite(nextAmount) || nextAmount < 0) {
+        return { success: false, message: 'Please enter a valid bid amount (0 or higher).' };
+      }
+
+      // Setting bidAmount to 0 clears active bids on this block cleanly
+      if (nextAmount === 0) {
+        const bidsForPlayer = this.db.getBidsForPlayer(playerId);
+        if (bidsForPlayer.length > 0) {
+          this.db.removeLedgerEntriesByIds(bidsForPlayer.map((b) => b.id));
+        }
+        this.db.updatePlayer(playerId, {
+          currentBid: 0,
+          currentHighBidderId: null,
+        });
+        this.db.updateSession({
+          status: currentSession.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
+          hammerPhase: 0,
+          lastHighBid: null,
+          lastBidTimestamp: null,
+        });
+        this.notifyStateChange();
+        return {
+          success: true,
+          message: `Cleared active bids for ${player.name}.`,
+        };
+      }
+
+      const targetTeamId = (updates.teamId ?? player.currentHighBidderId ?? '').trim();
+      const targetTeam = targetTeamId ? this.db.getTeam(targetTeamId) : undefined;
+      if (!targetTeam) {
+        return { success: false, message: 'Please select a franchise team for this bid.' };
+      }
+      if (player.tournamentId && targetTeam.tournamentId && player.tournamentId !== targetTeam.tournamentId) {
+        return {
+          success: false,
+          message: `${targetTeam.name} belongs to a different tournament and cannot hold the bid on ${player.name}.`,
+        };
+      }
+      if (targetTeam.currentSlots >= targetTeam.maxSlots) {
+        return {
+          success: false,
+          message: `${targetTeam.name} has already reached its squad limit (${targetTeam.maxSlots}).`,
+        };
+      }
+      const { maxAffordableBid } = BidRulesEngine.calculatePurseReserve(targetTeam, currentSession);
+      if (nextAmount > maxAffordableBid) {
+        return {
+          success: false,
+          message: `${targetTeam.name} cannot bid ${BidRulesEngine.formatINR(nextAmount)} (Max Bid Cap: ${BidRulesEngine.formatINR(maxAffordableBid)}).`,
+        };
+      }
+
+      const bidsForPlayer = this.db.getBidsForPlayer(playerId);
+      let activeEntry: BidLedgerEntry;
+      if (bidsForPlayer.length > 0) {
+        const lastEntry = bidsForPlayer[bidsForPlayer.length - 1];
+        activeEntry =
+          this.db.updateLedgerEntry(lastEntry.id, {
+            teamId: targetTeam.id,
+            teamName: targetTeam.name,
+            teamCode: targetTeam.code,
+            teamColor: targetTeam.primaryColor,
+            bidAmount: nextAmount,
+            timestamp: Date.now(),
+          }) || lastEntry;
+      } else {
+        activeEntry = {
+          id: `bid-${Date.now()}-1`,
+          auctionId: currentSession.id,
+          playerId: player.id,
+          teamId: targetTeam.id,
+          teamName: targetTeam.name,
+          teamCode: targetTeam.code,
+          teamColor: targetTeam.primaryColor,
+          bidAmount: nextAmount,
+          bidSequence: 1,
+          timestamp: Date.now(),
+          serverLatencyMs: 0,
+        };
+        this.db.appendLedgerEntry(activeEntry);
+      }
+
+      this.db.updatePlayer(playerId, {
+        currentBid: nextAmount,
+        currentHighBidderId: targetTeam.id,
+      });
+
+      this.db.updateSession({
+        status: currentSession.status === 'BID_PENDING' ? 'BID_PENDING' : 'BIDDING_ACTIVE',
+        hammerPhase: 0,
+        lastHighBid: activeEntry,
+        lastBidTimestamp: activeEntry.timestamp,
+      });
+
+      this.notifyStateChange();
+      return {
+        success: true,
+        message: `Updated live bid to ${BidRulesEngine.formatINR(nextAmount)} by ${targetTeam.name} (${targetTeam.code}).`,
+      };
+    });
+  }
+
   // Action 4: Hammer strikes ('GOING_1', 'GOING_2', 'SOLD', 'UNSOLD')
   public async hammerStrike(
     action: 'GOING_1' | 'GOING_2' | 'SOLD' | 'UNSOLD'
@@ -1040,6 +1211,100 @@ export class AuctionStateMachine {
       message: `Updated ${updated.name}: assigned to ${targetTeam.name} (${targetTeam.code}) at ${BidRulesEngine.formatINR(
         nextSoldPrice
       )}. Team budgets updated.`,
+      player: this.toLightweightPlayer(updated),
+    };
+  }
+
+  // Action 9G: Manually assign/add any player directly into a franchise squad (works for UPCOMING, UNSOLD, or ON_BLOCK)
+  public assignPlayerToTeam(
+    playerId: string,
+    updates: { teamId: string; soldPrice?: number }
+  ): { success: boolean; message: string; player?: Player } {
+    const existing = this.db.getPlayer(playerId);
+    if (!existing) {
+      return { success: false, message: `Player ${playerId} not found.` };
+    }
+    if (existing.status === 'SOLD' && existing.winningTeamId === updates.teamId) {
+      return this.updatePlayerSale(playerId, {
+        soldPrice: updates.soldPrice ?? (existing.soldPrice || 0),
+        winningTeamId: updates.teamId,
+      });
+    }
+
+    const targetTeam = (updates.teamId || '').trim() ? this.db.getTeam(updates.teamId.trim()) : undefined;
+    if (!targetTeam) {
+      return { success: false, message: 'Target franchise team not found.' };
+    }
+    if (existing.tournamentId && targetTeam.tournamentId && existing.tournamentId !== targetTeam.tournamentId) {
+      return {
+        success: false,
+        message: `${targetTeam.name} belongs to a different tournament and cannot add ${existing.name}.`,
+      };
+    }
+
+    const nextSoldPrice =
+      updates.soldPrice !== undefined ? Number(updates.soldPrice) : Number(existing.basePrice || 0);
+    if (!Number.isFinite(nextSoldPrice) || nextSoldPrice < 0) {
+      return { success: false, message: 'Rate must be zero or a positive amount.' };
+    }
+
+    const allPlayers = this.db.getAllPlayers();
+    const otherAssigned = allPlayers.filter(
+      (p) => p.id !== playerId && p.status === 'SOLD' && p.winningTeamId === targetTeam.id
+    );
+    if (otherAssigned.length >= targetTeam.maxSlots) {
+      return {
+        success: false,
+        message: `${targetTeam.name} (${targetTeam.code}) squad is already full (${targetTeam.maxSlots}/${targetTeam.maxSlots}).`,
+      };
+    }
+
+    const otherSpent = otherAssigned.reduce((sum, p) => sum + (p.soldPrice || 0), 0);
+    if (otherSpent + nextSoldPrice > targetTeam.totalPurse) {
+      return {
+        success: false,
+        message: `${targetTeam.name} only has ${BidRulesEngine.formatINR(
+          Math.max(0, targetTeam.totalPurse - otherSpent)
+        )} remaining purse.`,
+      };
+    }
+
+    // If this player is currently on the live auction block, clear the block cleanly
+    const currentSession = this.db.getSession();
+    if (currentSession.currentPlayerId === playerId) {
+      this.stopTimer();
+      this.db.updateSession({
+        currentPlayerId: null,
+        status: 'IDLE',
+        hammerPhase: 0,
+        lastHighBid: null,
+        lastBidTimestamp: null,
+      });
+    }
+
+    const updated = this.db.updatePlayer(playerId, {
+      registrationStatus: 'CONFIRMED',
+      status: 'SOLD',
+      soldPrice: nextSoldPrice,
+      winningTeamId: targetTeam.id,
+      currentBid: nextSoldPrice,
+      currentHighBidderId: targetTeam.id,
+    });
+
+    if (this.db.reconcileTeamsFromPlayers()) {
+      this.db.persistTeamsToDisk();
+    }
+
+    const freshTeam = this.db.getTeam(targetTeam.id) || targetTeam;
+    this.recentSales = [
+      { player: this.toLightweightPlayer(updated), team: freshTeam, price: nextSoldPrice, timestamp: Date.now() },
+      ...this.recentSales.filter((s) => s.player.id !== playerId),
+    ];
+
+    this.notifyStateChange();
+    return {
+      success: true,
+      message: `Added ${updated.name} to ${targetTeam.name} (${targetTeam.code}) at ${BidRulesEngine.formatINR(nextSoldPrice)}.`,
       player: this.toLightweightPlayer(updated),
     };
   }

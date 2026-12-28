@@ -65,6 +65,8 @@ export const AdminConsole: React.FC = () => {
     selectPlayer,
     startBidding,
     hammerStrike,
+    undoLastBid,
+    editCurrentBid,
     togglePause,
     updateTeam,
     addNewTeam,
@@ -196,6 +198,10 @@ export const AdminConsole: React.FC = () => {
   const [isImportingCsv, setIsImportingCsv] = useState<boolean>(false);
   const [biddingTeamId, setBiddingTeamId] = useState<string | null>(null);
   const [viewingTeamId, setViewingTeamId] = useState<string | null>(null);
+  const [isEditingLiveBid, setIsEditingLiveBid] = useState<boolean>(false);
+  const [editBidAmountInput, setEditBidAmountInput] = useState<string>('');
+  const [editBidTeamId, setEditBidTeamId] = useState<string>('');
+  const [isSavingLiveBid, setIsSavingLiveBid] = useState<boolean>(false);
   const csvImportInputRef = useRef<HTMLInputElement>(null);
   const [storageMode, setStorageMode] = useState<'postgresql' | 'json-files' | null>(null);
   const hasSyncedTournamentFilterRef = useRef<boolean>(false);
@@ -1872,7 +1878,7 @@ export const AdminConsole: React.FC = () => {
                 </span>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {currentPlayer && (
                   <div className="px-3 py-1 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs">
                     <span className="text-sky-400 font-bold uppercase mr-1.5">Next Bid:</span>
@@ -1887,6 +1893,47 @@ export const AdminConsole: React.FC = () => {
                   </div>
                 )}
 
+                {currentPlayer && currentPlayer.status === 'ON_BLOCK' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={currentPlayer.currentBid === 0 && bidHistory.length === 0}
+                      onClick={async () => {
+                        const res = await undoLastBid();
+                        showFeedback(res.message);
+                        setIsEditingLiveBid(false);
+                      }}
+                      title="Undo the last punched bid (fixes misclicked team or step)"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 hover:text-white text-xs font-bold transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Undo Bid</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isEditingLiveBid) {
+                          setEditBidAmountInput(String(currentPlayer.currentBid || currentPlayer.basePrice || 0));
+                          setEditBidTeamId(
+                            currentPlayer.currentHighBidderId || activeTournamentTeams[0]?.id || ''
+                          );
+                        }
+                        setIsEditingLiveBid((prev) => !prev);
+                      }}
+                      title="Manually edit the current active bid amount or leading team"
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                        isEditingLiveBid
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-300'
+                      }`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit Bid</span>
+                    </button>
+                  </>
+                )}
+
                 {!isBiddingActive && (
                   <button
                     onClick={handleStartBidding}
@@ -1899,6 +1946,99 @@ export const AdminConsole: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {/* Inline Live Bid Correction Panel */}
+            {isEditingLiveBid && currentPlayer && currentPlayer.status === 'ON_BLOCK' && (
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/40 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-display font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Correct Active Bid for {currentPlayer.name}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsSavingLiveBid(true);
+                      const res = await editCurrentBid({ bidAmount: 0 });
+                      setIsSavingLiveBid(false);
+                      showFeedback(res.message);
+                      if (res.success) setIsEditingLiveBid(false);
+                    }}
+                    disabled={isSavingLiveBid}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white text-[11px] font-bold border border-rose-500/30 cursor-pointer"
+                  >
+                    Reset Bid to ₹0
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
+                      Leading Franchise Team
+                    </label>
+                    <select
+                      value={editBidTeamId}
+                      onChange={(e) => setEditBidTeamId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-400"
+                    >
+                      {activeTournamentTeams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
+                      Bid Amount (INR)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={editBidAmountInput}
+                      onChange={(e) => setEditBidAmountInput(e.target.value)}
+                      placeholder="e.g. 50000"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-xs font-bold focus:outline-none focus:border-amber-400"
+                    />
+                    <span className="text-[10px] text-amber-300 font-semibold mt-0.5 block">
+                      Preview: {formatCurrency(Number(editBidAmountInput) || 0)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingLiveBid(false)}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingLiveBid}
+                      onClick={async () => {
+                        const amt = Number(editBidAmountInput);
+                        if (!Number.isFinite(amt) || amt < 0) {
+                          showFeedback('Enter a valid non-negative bid amount.');
+                          return;
+                        }
+                        setIsSavingLiveBid(true);
+                        const res = await editCurrentBid({ bidAmount: amt, teamId: editBidTeamId });
+                        setIsSavingLiveBid(false);
+                        showFeedback(res.message);
+                        if (res.success) setIsEditingLiveBid(false);
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase cursor-pointer disabled:opacity-50"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{isSavingLiveBid ? 'Saving...' : 'Save Bid'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* 1-Click Team Bid Grid (Same Screen Bidding) */}
             <div>

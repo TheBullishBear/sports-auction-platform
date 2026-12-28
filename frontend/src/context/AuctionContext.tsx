@@ -101,6 +101,12 @@ interface AuctionContextType {
     playerId: string,
     updates: { soldPrice?: number; winningTeamId?: string }
   ) => Promise<{ success: boolean; message: string; player?: Player }>;
+  assignPlayerToTeam: (
+    playerId: string,
+    updates: { teamId: string; soldPrice?: number }
+  ) => Promise<{ success: boolean; message: string; player?: Player }>;
+  undoLastBid: () => Promise<{ success: boolean; message: string }>;
+  editCurrentBid: (updates: { bidAmount?: number; teamId?: string }) => Promise<{ success: boolean; message: string }>;
   resetAuctionSalesOnly: (tournamentId?: string) => Promise<{ success: boolean; resetCount?: number; message: string }>;
   setActiveTournament: (
     tournamentId: string
@@ -703,6 +709,54 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const assignPlayerToTeam = useCallback(
+    async (playerId: string, updates: { teamId: string; soldPrice?: number }) => {
+      try {
+        const res = await fetch(`${getApiBase()}/api/players/${encodeURIComponent(playerId)}/assign-team`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates),
+        });
+        return await res.json();
+      } catch (err: any) {
+        return { success: false, message: err?.message || 'Failed to assign player to team.' };
+      }
+    },
+    []
+  );
+
+  const undoLastBid = useCallback(async () => {
+    if (socketRef.current?.connected) {
+      return new Promise<{ success: boolean; message: string }>((resolve) => {
+        socketRef.current?.emit('auctioneer:undo_bid', {}, resolve);
+      });
+    }
+    try {
+      const res = await fetch(`${getApiBase()}/api/auction/undo-bid`, { method: 'POST' });
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to undo last bid.' };
+    }
+  }, []);
+
+  const editCurrentBid = useCallback(async (updates: { bidAmount?: number; teamId?: string }) => {
+    if (socketRef.current?.connected) {
+      return new Promise<{ success: boolean; message: string }>((resolve) => {
+        socketRef.current?.emit('auctioneer:edit_bid', updates, resolve);
+      });
+    }
+    try {
+      const res = await fetch(`${getApiBase()}/api/auction/current-bid`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to update live bid.' };
+    }
+  }, []);
+
   const resetAuctionSalesOnly = useCallback(async (tournamentId?: string) => {
     try {
       const res = await fetch(`${getApiBase()}/api/auction/reset-sales`, {
@@ -884,6 +938,9 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         promotePlayer,
         requeuePlayer,
         updatePlayerSale,
+        assignPlayerToTeam,
+        undoLastBid,
+        editCurrentBid,
         resetAuctionSalesOnly,
         setActiveTournament,
         clearAllPlayers,

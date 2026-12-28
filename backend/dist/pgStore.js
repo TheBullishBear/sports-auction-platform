@@ -372,6 +372,26 @@ class PgStore {
          ON CONFLICT (id) DO NOTHING`, [copy.id, copy.bidSequence, copy.timestamp, JSON.stringify(copy)]);
         });
     }
+    upsertLedgerEntry(entry) {
+        const copy = { ...entry };
+        this.enqueueWrite(`upsertLedger:${copy.id}`, async () => {
+            if (!this.pool)
+                return;
+            await this.pool.query(`INSERT INTO auction_ledger (id, bid_sequence, timestamp, data)
+         VALUES ($1, $2, $3, $4::jsonb)
+         ON CONFLICT (id) DO UPDATE SET bid_sequence = EXCLUDED.bid_sequence, timestamp = EXCLUDED.timestamp, data = EXCLUDED.data`, [copy.id, copy.bidSequence, copy.timestamp, JSON.stringify(copy)]);
+        });
+    }
+    deleteLedgerEntriesByIds(ids) {
+        if (ids.length === 0)
+            return;
+        const copyIds = [...ids];
+        this.enqueueWrite(`deleteLedger:${copyIds.join(',')}`, async () => {
+            if (!this.pool)
+                return;
+            await this.pool.query('DELETE FROM auction_ledger WHERE id = ANY($1::text[])', [copyIds]);
+        });
+    }
     clearLedger() {
         this.enqueueWrite('clearLedger', async () => {
             if (!this.pool)

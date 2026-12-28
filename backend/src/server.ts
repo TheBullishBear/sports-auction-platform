@@ -260,6 +260,24 @@ app.put('/api/players/:id/sale', async (req: Request, res: Response) => {
   res.json(result);
 });
 
+app.post('/api/players/:id/assign-team', async (req: Request, res: Response) => {
+  const result = stateMachine.assignPlayerToTeam(req.params.id, req.body || {});
+  await pgStore.flushWrites();
+  res.json(result);
+});
+
+app.post('/api/auction/undo-bid', async (_req: Request, res: Response) => {
+  const result = await stateMachine.undoLastBid();
+  await pgStore.flushWrites();
+  res.json(result);
+});
+
+app.put('/api/auction/current-bid', async (req: Request, res: Response) => {
+  const result = await stateMachine.editCurrentBid(req.body || {});
+  await pgStore.flushWrites();
+  res.json(result);
+});
+
 app.post('/api/auction/active-tournament', async (req: Request, res: Response) => {
   const result = stateMachine.setActiveTournament(req.body?.tournamentId || '');
   await pgStore.flushWrites();
@@ -482,6 +500,24 @@ io.on('connection', (socket: Socket) => {
     (data: { timerSeconds?: number }, callback?: (res: any) => void) => {
       const duration = data?.timerSeconds || 20;
       const res = stateMachine.startBidding(duration);
+      if (callback) callback(res);
+    }
+  );
+
+  socket.on(
+    'auctioneer:undo_bid',
+    async (_data: any, callback?: (res: any) => void) => {
+      const res = await stateMachine.undoLastBid();
+      await pgStore.flushWrites();
+      if (callback) callback(res);
+    }
+  );
+
+  socket.on(
+    'auctioneer:edit_bid',
+    async (data: { bidAmount?: number; teamId?: string }, callback?: (res: any) => void) => {
+      const res = await stateMachine.editCurrentBid(data || {});
+      await pgStore.flushWrites();
       if (callback) callback(res);
     }
   );

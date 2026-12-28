@@ -1051,6 +1051,33 @@ export class DatabaseManager {
     this.pgStore.appendLedger(entry);
   }
 
+  private rewriteLedgerJsonOnly(): void {
+    try {
+      const lines = this.ledger.map((b) => JSON.stringify(b)).join('\n');
+      fs.writeFileSync(this.ledgerFilePath, lines ? lines + '\n' : '', 'utf8');
+    } catch (err) {
+      console.error('Failed to rewrite ledger log:', err);
+    }
+  }
+
+  public updateLedgerEntry(id: string, updates: Partial<BidLedgerEntry>): BidLedgerEntry | null {
+    const idx = this.ledger.findIndex((b) => b.id === id);
+    if (idx < 0) return null;
+    const updated = { ...this.ledger[idx], ...updates };
+    this.ledger[idx] = updated;
+    this.rewriteLedgerJsonOnly();
+    this.pgStore.upsertLedgerEntry(updated);
+    return { ...updated };
+  }
+
+  public removeLedgerEntriesByIds(ids: string[]): void {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    this.ledger = this.ledger.filter((b) => !idSet.has(b.id));
+    this.rewriteLedgerJsonOnly();
+    this.pgStore.deleteLedgerEntriesByIds(ids);
+  }
+
   public getLedger(): BidLedgerEntry[] {
     return [...this.ledger];
   }
