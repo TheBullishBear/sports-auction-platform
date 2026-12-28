@@ -583,7 +583,7 @@ export class AuctionStateMachine {
   }
 
   // Action 9: Auctioneer registers a new player into the auction
-  public addNewPlayer(
+  public async addNewPlayer(
     data: {
       name: string;
       age?: number;
@@ -603,7 +603,7 @@ export class AuctionStateMachine {
       source?: 'registration' | 'admin';
       registrationStatus?: 'CONFIRMED' | 'WAITING';
     }
-  ): { success: boolean; message: string; player?: Player; waitlistPosition?: number } {
+  ): Promise<{ success: boolean; message: string; player?: Player; waitlistPosition?: number }> {
     if (!data.name || !data.name.trim()) {
       return { success: false, message: 'Player name is required.' };
     }
@@ -658,13 +658,21 @@ export class AuctionStateMachine {
         ? data.basePrice
         : (tournConfig.minBasePrice || 20000000);
 
-    const player = this.db.addPlayer({
-      ...data,
-      tournamentName: data.tournamentName || tournament?.name,
-      registrationStatus: resolvedRegistrationStatus,
-      registeredAt: Date.now(),
-      basePrice: resolvedBasePrice,
-    });
+    let player: Player;
+    try {
+      player = await this.db.addPlayerStrict({
+        ...data,
+        tournamentName: data.tournamentName || tournament?.name,
+        registrationStatus: resolvedRegistrationStatus,
+        registeredAt: Date.now(),
+        basePrice: resolvedBasePrice,
+      });
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Unable to save registration to the database. Please tap Submit again.',
+      };
+    }
     this.notifyStateChange();
     return {
       success: true,

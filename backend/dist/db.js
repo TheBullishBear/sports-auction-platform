@@ -467,6 +467,31 @@ class DatabaseManager {
         this.persistSinglePlayer(newPlayer);
         return { ...newPlayer };
     }
+    async addPlayerStrict(data) {
+        const release = await this.lock.acquire('players:add');
+        try {
+            let maxOrder = 0;
+            for (const existing of this.players.values()) {
+                if (existing.orderIndex > maxOrder)
+                    maxOrder = existing.orderIndex;
+            }
+            const newPlayer = this.buildPlayerRecord(maxOrder + 1, data);
+            this.players.set(newPlayer.id, newPlayer);
+            try {
+                await this.pgStore.upsertPlayerStrict(newPlayer);
+            }
+            catch (err) {
+                // Roll back memory if PostgreSQL commit failed so UI never confirms an unsaved record
+                this.players.delete(newPlayer.id);
+                throw err;
+            }
+            this.writePlayersJsonOnly();
+            return { ...newPlayer };
+        }
+        finally {
+            release();
+        }
+    }
     addPlayersBatch(items) {
         if (items.length === 0)
             return [];

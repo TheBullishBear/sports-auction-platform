@@ -463,7 +463,7 @@ class AuctionStateMachine {
             .find((existing) => this.isSameRegistrant(existing, tournamentId, name, contactNumber));
     }
     // Action 9: Auctioneer registers a new player into the auction
-    addNewPlayer(data) {
+    async addNewPlayer(data) {
         if (!data.name || !data.name.trim()) {
             return { success: false, message: 'Player name is required.' };
         }
@@ -511,13 +511,22 @@ class AuctionStateMachine {
         const resolvedBasePrice = data.basePrice && data.basePrice > 0
             ? data.basePrice
             : (tournConfig.minBasePrice || 20000000);
-        const player = this.db.addPlayer({
-            ...data,
-            tournamentName: data.tournamentName || tournament?.name,
-            registrationStatus: resolvedRegistrationStatus,
-            registeredAt: Date.now(),
-            basePrice: resolvedBasePrice,
-        });
+        let player;
+        try {
+            player = await this.db.addPlayerStrict({
+                ...data,
+                tournamentName: data.tournamentName || tournament?.name,
+                registrationStatus: resolvedRegistrationStatus,
+                registeredAt: Date.now(),
+                basePrice: resolvedBasePrice,
+            });
+        }
+        catch (err) {
+            return {
+                success: false,
+                message: err?.message || 'Unable to save registration to the database. Please tap Submit again.',
+            };
+        }
         this.notifyStateChange();
         return {
             success: true,

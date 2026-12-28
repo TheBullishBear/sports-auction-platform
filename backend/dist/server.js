@@ -201,7 +201,7 @@ app.put('/api/players/:id', async (req, res) => {
     res.json(result);
 });
 app.post('/api/players', async (req, res) => {
-    const result = stateMachine.addNewPlayer(req.body);
+    const result = await stateMachine.addNewPlayer(req.body);
     await pgStore.flushWrites();
     res.json(result);
 });
@@ -459,7 +459,7 @@ io.on('connection', (socket) => {
             callback(res);
     });
     socket.on('auctioneer:add_player', async (data, callback) => {
-        const res = stateMachine.addNewPlayer(data);
+        const res = await stateMachine.addNewPlayer(data);
         await pgStore.flushWrites();
         if (callback)
             callback(res);

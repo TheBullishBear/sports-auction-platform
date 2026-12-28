@@ -333,6 +333,58 @@ export class PgStore {
     });
   }
 
+  /**
+   * Strictly writes a single player to PostgreSQL (with 1 automatic retry) and throws on failure
+   * so registration never confirms a save that did not persist to the database.
+   */
+  public async upsertPlayerStrict(player: Player): Promise<void> {
+    const copy = { ...player };
+    const hasPgUrl = Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim());
+    if (!this.isEnabled() && hasPgUrl) {
+      await this.init();
+    }
+    if (!this.isEnabled() || !this.pool) {
+      if (hasPgUrl) {
+        throw new Error('PostgreSQL database is currently unavailable. Please retry in a moment.');
+      }
+      return; // Local JSON persistence mode
+    }
+
+    let taskErr: unknown = null;
+    const run = this.writeQueue.then(async () => {
+      const execUpsert = async () => {
+        await this.pool!.query(
+          `INSERT INTO auction_players (id, order_index, data, updated_at)
+           VALUES ($1, $2, $3::jsonb, NOW())
+           ON CONFLICT (id) DO UPDATE SET order_index = EXCLUDED.order_index, data = EXCLUDED.data, updated_at = NOW()`,
+          [copy.id, copy.orderIndex, JSON.stringify(copy)]
+        );
+        await this.setMeta('players_initialized', 'true');
+      };
+
+      try {
+        await execUpsert();
+      } catch (firstErr: any) {
+        console.warn(`PostgreSQL upsert retry for ${copy.id}:`, firstErr?.message || firstErr);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        try {
+          await execUpsert();
+        } catch (secondErr) {
+          taskErr = secondErr;
+          throw secondErr;
+        }
+      }
+    });
+
+    // Keep the shared write queue healthy even if this write fails
+    this.writeQueue = run.catch((err) => {
+      console.error(`PostgreSQL strict write error [upsertPlayer:${copy.id}]:`, err?.message || err);
+    });
+
+    await run;
+    if (taskErr) throw taskErr;
+  }
+
   public upsertPlayersBatch(players: Player[]): void {
     const snapshot = players.map((p) => ({ ...p }));
     this.enqueueWrite('upsertPlayersBatch', async () => {
