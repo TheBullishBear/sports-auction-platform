@@ -163,23 +163,26 @@ export const PublicLiveTracker: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Players Sold / Total Counter (xx/xxx) */}
-          <div
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/40 shadow-lg"
-            title={`${soldPlayersCount} players sold out of ${totalPoolPlayersCount} players in ${
-              tournaments.find((t) => t.id === effectiveTournamentId)?.name || 'this tournament'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400">
-              Sold
+        {/* Prominent Center Players Sold / Total Counter (xx/xxx) */}
+        <div
+          className="flex items-center gap-3 px-6 py-2.5 rounded-2xl bg-slate-950/85 border-2 border-emerald-500/50 shadow-xl"
+          style={{ boxShadow: '0 0 24px rgba(16, 185, 129, 0.18)' }}
+          title={`${soldPlayersCount} players sold out of ${totalPoolPlayersCount} players in ${
+            tournaments.find((t) => t.id === effectiveTournamentId)?.name || 'this tournament'
+          }`}
+        >
+          <CheckCircle2 className="w-7 h-7 text-emerald-400 shrink-0" />
+          <div className="flex flex-col leading-none">
+            <span className="text-[11px] uppercase font-extrabold tracking-widest text-slate-400">
+              Players Sold
             </span>
-            <span className="font-mono font-black text-base text-emerald-300 tabular-nums">
+            <span className="font-mono font-black text-3xl sm:text-4xl text-emerald-300 tabular-nums tracking-tight mt-0.5">
               {String(soldPlayersCount).padStart(2, '0')}/{String(totalPoolPlayersCount).padStart(3, '0')}
             </span>
           </div>
+        </div>
 
+        <div className="flex flex-wrap items-center gap-3">
           {tournaments.length > 0 && (
             <div className="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-purple-500/30">
               <Trophy className="w-3.5 h-3.5 text-purple-300 ml-1.5 mr-0.5" />
