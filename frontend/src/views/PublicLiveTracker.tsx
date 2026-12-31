@@ -415,7 +415,7 @@ export const PublicLiveTracker: React.FC = () => {
 
                 {/* Player Profile & Location Side Panel (Name First, Stacked Tags Below with Highlighted Age First) */}
                 <div className="flex-1 flex flex-col justify-between text-center sm:text-left min-w-0 py-1">
-                  <h1 className="font-display font-black text-3xl sm:text-4xl xl:text-[54px] text-white tracking-wide leading-[1.08] uppercase break-words">
+                  <h1 className="font-display font-black text-3xl sm:text-4xl xl:text-[54px] text-white tracking-wide leading-[1.3] uppercase break-words">
                     {currentPlayer.name}
                   </h1>
 
