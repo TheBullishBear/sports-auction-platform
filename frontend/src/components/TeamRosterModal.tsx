@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { X, Users, Wallet, Edit3, Trash2, Save, AlertCircle, Coins, UserPlus, Search } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { Player, PlayerRole } from '../types';
@@ -43,10 +43,48 @@ export const TeamRosterModal: React.FC<TeamRosterModalProps> = ({
   const [newQuickVillage, setNewQuickVillage] = useState<string>('');
   const [isAddingSubmitting, setIsAddingSubmitting] = useState<boolean>(false);
 
-  if (!teamId || !snapshot) return null;
+  const team = snapshot && teamId ? snapshot.teams.find((t) => t.id === teamId) || null : null;
 
-  const team = snapshot.teams.find((t) => t.id === teamId);
-  if (!team) return null;
+  const poolCandidates = useMemo(() => {
+    if (!snapshot || !team) return [];
+    const q = poolSearch.trim().toLowerCase();
+    return snapshot.playersQueue
+      .filter((p) => {
+        if (p.status === 'SOLD') return false;
+        if (team.tournamentId && p.tournamentId && p.tournamentId !== team.tournamentId) return false;
+        if (q) {
+          const match =
+            p.name.toLowerCase().includes(q) ||
+            (p.villageName || '').toLowerCase().includes(q) ||
+            (p.contactNumber || '').includes(q) ||
+            p.role.toLowerCase().includes(q);
+          if (!match) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.orderIndex - b.orderIndex);
+  }, [snapshot, team, poolSearch]);
+
+  // Keep selectedPoolPlayerId strictly synced with filtered poolCandidates so searching never submits a stale/first player
+  useEffect(() => {
+    if (!isAddingToSquad || addMode !== 'POOL' || !snapshot || !team) return;
+    if (poolCandidates.length === 0) {
+      if (selectedPoolPlayerId !== '') setSelectedPoolPlayerId('');
+      return;
+    }
+    const stillVisible = poolCandidates.some((p) => p.id === selectedPoolPlayerId);
+    if (!stillVisible) {
+      const nextFirst = poolCandidates[0];
+      setSelectedPoolPlayerId(nextFirst.id);
+      const defaultMin =
+        (team.tournamentId && snapshot.session.tournamentConfigs?.[team.tournamentId]?.minBasePrice) ||
+        snapshot.session.minBasePrice ||
+        10000;
+      setAddRateInput(String(nextFirst.basePrice ?? defaultMin));
+    }
+  }, [isAddingToSquad, addMode, poolCandidates, selectedPoolPlayerId, snapshot, team]);
+
+  if (!teamId || !snapshot || !team) return null;
 
   const acquiredPlayers = snapshot.playersQueue
     .filter((p) => p.status === 'SOLD' && p.winningTeamId === team.id)
@@ -114,31 +152,16 @@ export const TeamRosterModal: React.FC<TeamRosterModalProps> = ({
     }
   };
 
-  const poolCandidates = snapshot.playersQueue
-    .filter((p) => {
-      if (p.status === 'SOLD') return false;
-      if (team.tournamentId && p.tournamentId && p.tournamentId !== team.tournamentId) return false;
-      if (poolSearch.trim()) {
-        const q = poolSearch.toLowerCase();
-        const match =
-          p.name.toLowerCase().includes(q) ||
-          (p.villageName || '').toLowerCase().includes(q) ||
-          (p.contactNumber || '').includes(q) ||
-          p.role.toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => a.orderIndex - b.orderIndex);
-
   const openAddToSquad = () => {
     setModalError(null);
     setPoolSearch('');
-    const firstPool = snapshot.playersQueue.find(
-      (p) =>
-        p.status !== 'SOLD' &&
-        (!team.tournamentId || !p.tournamentId || p.tournamentId === team.tournamentId)
-    );
+    const firstPool = snapshot.playersQueue
+      .filter(
+        (p) =>
+          p.status !== 'SOLD' &&
+          (!team.tournamentId || !p.tournamentId || p.tournamentId === team.tournamentId)
+      )
+      .sort((a, b) => a.orderIndex - b.orderIndex)[0];
     setSelectedPoolPlayerId(firstPool?.id || '');
     const defaultMin =
       (team.tournamentId && snapshot.session.tournamentConfigs?.[team.tournamentId]?.minBasePrice) ||
@@ -160,11 +183,16 @@ export const TeamRosterModal: React.FC<TeamRosterModalProps> = ({
     setIsAddingSubmitting(true);
     try {
       if (addMode === 'POOL') {
-        if (!selectedPoolPlayerId) {
-          setModalError('Please select a player from the pool.');
+        const chosenPlayer = poolCandidates.find((p) => p.id === selectedPoolPlayerId) || null;
+        if (!chosenPlayer) {
+          setModalError(
+            poolCandidates.length > 0
+              ? 'Please select a player from the filtered list.'
+              : 'No available player matches your search.'
+          );
           return;
         }
-        const res = await assignPlayerToTeam(selectedPoolPlayerId, {
+        const res = await assignPlayerToTeam(chosenPlayer.id, {
           teamId: team.id,
           soldPrice: rate,
         });
