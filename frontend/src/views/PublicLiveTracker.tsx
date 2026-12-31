@@ -20,6 +20,7 @@ import {
   Minimize2,
   ArrowRight,
   Gavel,
+  Calendar,
 } from 'lucide-react';
 import { useAuction } from '../context/AuctionContext';
 import { useCricket } from '../context/CricketContext';
@@ -297,16 +298,14 @@ export const PublicLiveTracker: React.FC = () => {
       ? teams.find((t) => t.id === currentPlayer.winningTeamId)
       : highBidderTeam) || null;
   const playerVillage = currentPlayer?.villageName?.trim() || currentPlayer?.city?.trim() || '';
-  const playerBioChips: string[] = [];
+  const playerAge = currentPlayer?.age && currentPlayer.age > 0 ? currentPlayer.age : null;
+  const playerStyleChips: string[] = [];
   if (currentPlayer) {
-    if (currentPlayer.age && currentPlayer.age > 0) {
-      playerBioChips.push(`Age ${currentPlayer.age} yrs`);
-    }
     const batStyle = currentPlayer.stats?.battingStyle?.trim();
     const bowlStyle = currentPlayer.stats?.bowlingStyle?.trim();
-    if (batStyle) playerBioChips.push(batStyle);
+    if (batStyle) playerStyleChips.push(batStyle);
     if (bowlStyle && bowlStyle.toLowerCase() !== (batStyle || '').toLowerCase()) {
-      playerBioChips.push(bowlStyle);
+      playerStyleChips.push(bowlStyle);
     }
   }
 
@@ -394,7 +393,7 @@ export const PublicLiveTracker: React.FC = () => {
                 style={{ backgroundColor: highBidderTeam?.primaryColor || '#a855f7' }}
               />
 
-              <div className="flex-1 flex flex-col sm:flex-row items-center gap-6 lg:gap-8 relative z-10 my-auto">
+              <div className="flex-1 flex flex-col sm:flex-row items-center sm:items-stretch gap-6 lg:gap-8 relative z-10 my-auto">
                 {/* Enlarged Projector Player Portrait on Left (+20% bigger: 384px on lg+) */}
                 <div className="relative shrink-0 mx-auto sm:mx-0">
                   <div
@@ -414,36 +413,43 @@ export const PublicLiveTracker: React.FC = () => {
                   )}
                 </div>
 
-                {/* Player Profile & Location Side Panel */}
-                <div className="flex-1 flex flex-col justify-center text-center sm:text-left min-w-0">
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 mb-3">
-                    <span className="px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-purple-500/25 text-purple-200 border border-purple-400/50">
+                {/* Player Profile & Location Side Panel (Name First, Stacked Tags Below with Highlighted Age First) */}
+                <div className="flex-1 flex flex-col justify-between text-center sm:text-left min-w-0 py-1">
+                  <h1 className="font-display font-black text-3xl sm:text-4xl xl:text-[54px] text-white tracking-wide leading-[1.08] uppercase break-words">
+                    {currentPlayer.name}
+                  </h1>
+
+                  <div className="flex flex-col items-center sm:items-start gap-2.5 mt-6 sm:mt-8">
+                    {playerAge !== null && (
+                      <span
+                        className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/70"
+                        style={{ boxShadow: '0 0 18px rgba(245, 158, 11, 0.28)' }}
+                      >
+                        <Calendar className="w-4 h-4 text-amber-300 shrink-0" />
+                        <span>AGE {playerAge} YRS</span>
+                      </span>
+                    )}
+
+                    <span className="inline-flex px-4 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-purple-500/25 text-purple-200 border border-purple-400/50">
                       {currentPlayer.role}
                     </span>
+
                     {playerVillage && (
-                      <span className="px-4 py-1.5 rounded-full text-sm font-extrabold uppercase tracking-wide bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-extrabold uppercase tracking-wide bg-emerald-500/20 border border-emerald-400/50 text-emerald-300">
                         <MapPin className="w-4 h-4 shrink-0" />
                         <span>{playerVillage}</span>
                       </span>
                     )}
+
+                    {playerStyleChips.map((chip, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex px-4 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-200"
+                      >
+                        {chip}
+                      </span>
+                    ))}
                   </div>
-
-                  <h1 className="font-display font-black text-2xl sm:text-3xl xl:text-[42px] text-white tracking-wide leading-tight uppercase break-words">
-                    {currentPlayer.name}
-                  </h1>
-
-                  {playerBioChips.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-4">
-                      {playerBioChips.map((chip, idx) => (
-                        <span
-                          key={idx}
-                          className="px-3.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-200"
-                        >
-                          {chip}
-                        </span>
-                      ))}
-                    </div>
-                  )}
 
                   {/* Only show non-zero cricket stats if available (never empty Matches 0) */}
                   {((currentPlayer.stats.runs !== undefined && currentPlayer.stats.runs > 0) ||
