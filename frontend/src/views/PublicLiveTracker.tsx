@@ -7,13 +7,8 @@ import {
   Sparkles,
   Plane,
   Shield,
-  Layers,
-  ChevronRight,
   Flame,
-  Search,
-  Users,
   CheckCircle2,
-  XCircle,
   Trophy,
   MapPin,
   Maximize2,
@@ -29,174 +24,9 @@ import { CountdownTimer } from '../components/CountdownTimer';
 import { BiddingTicker } from '../components/BiddingTicker';
 import { formatTournamentName } from '../utils/tournamentUtils';
 
-interface StadiumRosterGridProps {
-  displayedPlayers: Player[];
-  teams: Team[];
-  currentPlayerId: string | null;
-  playerSearch: string;
-  onPlayerSearchChange: (val: string) => void;
-  roleFilter: string;
-  onRoleFilterChange: (role: string) => void;
-  formatCurrency: (amount: number) => string;
-}
-
-const StadiumRosterGrid = React.memo<StadiumRosterGridProps>(
-  ({
-    displayedPlayers,
-    teams,
-    currentPlayerId,
-    playerSearch,
-    onPlayerSearchChange,
-    roleFilter,
-    onRoleFilterChange,
-    formatCurrency,
-  }) => {
-    const filtered = useMemo(() => {
-      const q = playerSearch.trim().toLowerCase();
-      return displayedPlayers.filter((p) => {
-        if (q && !p.name.toLowerCase().includes(q) && !p.country.toLowerCase().includes(q)) {
-          return false;
-        }
-        if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
-        return true;
-      });
-    }, [displayedPlayers, playerSearch, roleFilter]);
-
-    return (
-      <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl backdrop-blur-md space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-purple-500/20 border border-purple-500/40 text-purple-400 flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-display font-black text-base text-white">
-                  Tournament Player Roster & Status
-                </h3>
-                <span className="px-2 py-0.5 rounded-full bg-slate-800 text-purple-400 text-xs font-mono font-bold">
-                  {displayedPlayers.length} Players
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Full roster of marquee players, reserve prices, and current sale status
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-              <input
-                type="text"
-                value={playerSearch}
-                onChange={(e) => onPlayerSearchChange(e.target.value)}
-                placeholder="Search player or country..."
-                className="pl-8 pr-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
-              />
-            </div>
-
-            <div className="flex items-center gap-1">
-              {['ALL', 'Batter', 'Bowler', 'All-Rounder', 'Wicketkeeper'].map((role) => (
-                <button
-                  key={role}
-                  onClick={() => onRoleFilterChange(role)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                    roleFilter === role
-                      ? 'bg-purple-600 text-white shadow-sm'
-                      : 'bg-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {role === 'ALL' ? 'All' : role}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Player Roster Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-          {filtered.map((p) => {
-            const winningTeam = teams.find((t) => t.id === p.winningTeamId);
-            const isCurrent = p.id === currentPlayerId;
-            const isSold = p.status === 'SOLD';
-            const isUnsold = p.status === 'UNSOLD';
-
-            return (
-              <div
-                key={p.id}
-                className={`flex items-center gap-3 p-3 rounded-2xl border transition-all ${
-                  isCurrent
-                    ? 'bg-purple-950/40 border-purple-500 shadow-lg ring-1 ring-purple-500/50'
-                    : isSold
-                    ? 'bg-slate-900/40 border-slate-800 opacity-80'
-                    : 'bg-slate-800/40 border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                <div className="relative w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-slate-800 border border-slate-700">
-                  <img src={p.avatarUrl} alt={p.name} className="w-full h-full object-cover" />
-                  <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-slate-950/90 text-purple-300 text-[8px] font-mono font-bold">
-                    #{p.orderIndex}
-                  </span>
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="font-display font-bold text-xs text-white truncate flex items-center gap-1">
-                    <span>{p.name}</span>
-                    {p.isOverseas && (
-                      <span className="text-[8px] px-1 rounded bg-sky-500/20 text-sky-400 font-bold uppercase">
-                        OS
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[10px] text-slate-400 flex items-center justify-between mt-0.5">
-                    <span>{p.role}</span>
-                    <span className="font-semibold text-slate-300">
-                      {formatCurrency(p.basePrice)}
-                    </span>
-                  </div>
-
-                  <div className="mt-1">
-                    {isSold ? (
-                      <div className="flex items-center gap-1">
-                        <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                          SOLD {formatCurrency(p.soldPrice || 0)}
-                        </span>
-                        {winningTeam && (
-                          <span className="text-[9px] font-bold text-slate-400 truncate">
-                            ({winningTeam.code})
-                          </span>
-                        )}
-                      </div>
-                    ) : isUnsold ? (
-                      <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                        UNSOLD
-                      </span>
-                    ) : isCurrent ? (
-                      <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-purple-500 text-white">
-                        ON BLOCK
-                      </span>
-                    ) : (
-                      <span className="text-[9px] uppercase font-medium text-slate-500">
-                        Upcoming Lot
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-);
-
 export const PublicLiveTracker: React.FC = () => {
   const { snapshot, formatCurrency, hammerNotification } = useAuction();
   const { tournaments } = useCricket();
-  const [playerSearch, setPlayerSearch] = useState<string>('');
-  const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
   const [isProjectorMode, setIsProjectorMode] = useState<boolean>(false);
   const [soldCelebration, setSoldCelebration] = useState<{
@@ -258,19 +88,11 @@ export const PublicLiveTracker: React.FC = () => {
     tournaments[0]?.id ||
     'rajhans-cup-2027-male';
   const rawTeams = snapshot?.teams;
-  const rawRecentSales = snapshot?.recentSales;
   const rawPlayersQueue = snapshot?.playersQueue;
 
   const displayedTeams = useMemo(
     () => (rawTeams || []).filter((t) => !t.tournamentId || t.tournamentId === effectiveTournamentId),
     [rawTeams, effectiveTournamentId]
-  );
-  const displayedRecentSales = useMemo(
-    () =>
-      (rawRecentSales || []).filter(
-        (sale) => !sale.player.tournamentId || sale.player.tournamentId === effectiveTournamentId
-      ),
-    [rawRecentSales, effectiveTournamentId]
   );
   const displayedPlayers = useMemo(
     () =>
@@ -279,6 +101,15 @@ export const PublicLiveTracker: React.FC = () => {
       ),
     [rawPlayersQueue, effectiveTournamentId]
   );
+  const auctionPoolPlayers = useMemo(
+    () => displayedPlayers.filter((p) => (p.registrationStatus || 'CONFIRMED') !== 'WAITING'),
+    [displayedPlayers]
+  );
+  const soldPlayersCount = useMemo(
+    () => auctionPoolPlayers.filter((p) => p.status === 'SOLD').length,
+    [auctionPoolPlayers]
+  );
+  const totalPoolPlayersCount = auctionPoolPlayers.length;
 
   if (!snapshot) {
     return (
@@ -291,7 +122,7 @@ export const PublicLiveTracker: React.FC = () => {
     );
   }
 
-  const { session, currentPlayer, teams, bidHistory, recentSales, playersQueue } = snapshot;
+  const { session, currentPlayer, teams, bidHistory } = snapshot;
   const highBidderTeam = teams.find((t) => t.id === currentPlayer?.currentHighBidderId) || null;
   const displayTeam =
     (currentPlayer?.status === 'SOLD' && currentPlayer.winningTeamId
@@ -333,6 +164,22 @@ export const PublicLiveTracker: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {/* Players Sold / Total Counter (xx/xxx) */}
+          <div
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/40 shadow-lg"
+            title={`${soldPlayersCount} players sold out of ${totalPoolPlayersCount} players in ${
+              tournaments.find((t) => t.id === effectiveTournamentId)?.name || 'this tournament'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400">
+              Sold
+            </span>
+            <span className="font-mono font-black text-base text-emerald-300 tabular-nums">
+              {String(soldPlayersCount).padStart(2, '0')}/{String(totalPoolPlayersCount).padStart(3, '0')}
+            </span>
+          </div>
+
           {tournaments.length > 0 && (
             <div className="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-purple-500/30">
               <Trophy className="w-3.5 h-3.5 text-purple-300 ml-1.5 mr-0.5" />
@@ -534,59 +381,6 @@ export const PublicLiveTracker: React.FC = () => {
               </p>
             </div>
           )}
-
-          {/* Recent Sales Reel / Marquee */}
-          {(!isProjectorMode || displayedRecentSales.length > 0) && (
-            <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl backdrop-blur-md">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Layers className="w-5 h-5 text-amber-400" />
-                <h3 className="font-display font-extrabold text-base text-white">
-                  Recent Closed Sales & Transactions
-                </h3>
-              </div>
-              <span className="text-xs text-slate-400 font-medium">
-                {displayedRecentSales.length} Completed Deals
-              </span>
-            </div>
-
-            {displayedRecentSales.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-500">
-                No players sold yet in this session.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {displayedRecentSales.map((sale, idx) => (
-                  <div
-                    key={`${sale.player.id}-${idx}`}
-                    className="flex items-center gap-3 p-3 rounded-2xl bg-slate-800/40 border border-slate-800 hover:border-slate-700 transition-colors"
-                  >
-                    <img
-                      src={sale.player.avatarUrl}
-                      alt={sale.player.name}
-                      className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-700"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-display font-bold text-xs text-white truncate">
-                        {sale.player.name}
-                      </div>
-                      <div className="text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: sale.team.primaryColor }}
-                        />
-                        <span className="truncate">{sale.team.code}</span>
-                      </div>
-                      <div className="font-display font-extrabold text-xs text-emerald-400 mt-0.5">
-                        {formatCurrency(sale.price)}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            </div>
-          )}
         </div>
 
         {/* Right Col: Floor Status & Live Ticker */}
@@ -653,20 +447,6 @@ export const PublicLiveTracker: React.FC = () => {
           </table>
         </div>
       </div>
-      )}
-
-      {/* Complete Tournament Player Pool & Catalogue (memoized against bid deltas) */}
-      {!isProjectorMode && (
-        <StadiumRosterGrid
-          displayedPlayers={displayedPlayers}
-          teams={teams}
-          currentPlayerId={currentPlayer?.id ?? null}
-          playerSearch={playerSearch}
-          onPlayerSearchChange={setPlayerSearch}
-          roleFilter={roleFilter}
-          onRoleFilterChange={setRoleFilter}
-          formatCurrency={formatCurrency}
-        />
       )}
 
       {/* 2-Second SOLD Celebration Spotlight Overlay */}
