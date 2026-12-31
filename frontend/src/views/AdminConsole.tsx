@@ -487,6 +487,101 @@ export const AdminConsole: React.FC = () => {
     setLoginPassword('');
   };
 
+  const rawPlayersQueue = snapshot?.playersQueue;
+
+  // Filtered & sorted players catalogue (must stay above early returns so hook order never changes)
+  const filteredPlayers = useMemo(() => {
+    const queue = rawPlayersQueue || [];
+    return queue.filter((p) => {
+      if (playerSearchQuery.trim()) {
+        const q = playerSearchQuery.toLowerCase();
+        const matchName = p.name.toLowerCase().includes(q);
+        const matchCountry = p.country.toLowerCase().includes(q);
+        const matchVillage = (p.villageName || p.city || '').toLowerCase().includes(q);
+        const matchRole = p.role.toLowerCase().includes(q);
+        const matchPhone =
+          (p.contactNumber || '').toLowerCase().includes(q) ||
+          (p.alternateNumber || '').toLowerCase().includes(q);
+        if (!matchName && !matchCountry && !matchVillage && !matchRole && !matchPhone) return false;
+      }
+      if (playerRoleFilter !== 'ALL' && p.role !== playerRoleFilter) {
+        return false;
+      }
+      if (playerStatusFilter !== 'ALL') {
+        if (playerStatusFilter === 'UPCOMING' && p.status !== 'UPCOMING') return false;
+        if (playerStatusFilter === 'SOLD' && p.status !== 'SOLD') return false;
+        if (playerStatusFilter === 'UNSOLD' && p.status !== 'UNSOLD') return false;
+      }
+      if (playerTournamentFilter !== 'ALL') {
+        if (p.tournamentId !== playerTournamentFilter) return false;
+      }
+      if (playerRegStatusFilter !== 'ALL') {
+        const regStatus = p.registrationStatus || 'CONFIRMED';
+        if (regStatus !== playerRegStatusFilter) return false;
+      }
+      return true;
+    });
+  }, [
+    rawPlayersQueue,
+    playerSearchQuery,
+    playerRoleFilter,
+    playerStatusFilter,
+    playerTournamentFilter,
+    playerRegStatusFilter,
+  ]);
+
+  const sortedPlayers = useMemo(() => {
+    return [...filteredPlayers].sort((a, b) => {
+      const dir = playerSortDir === 'asc' ? 1 : -1;
+      let cmp = 0;
+      if (playerSortKey === 'lot') {
+        cmp = a.orderIndex - b.orderIndex;
+      } else if (playerSortKey === 'name') {
+        cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+      } else if (playerSortKey === 'role') {
+        cmp = (a.role || '').localeCompare(b.role || '', undefined, { sensitivity: 'base' });
+      } else if (playerSortKey === 'village') {
+        const va = (a.villageName || a.city || a.country || '').trim();
+        const vb = (b.villageName || b.city || b.country || '').trim();
+        cmp = va.localeCompare(vb, undefined, { sensitivity: 'base' });
+      } else if (playerSortKey === 'status') {
+        const statusRank = (p: Player) => {
+          if ((p.registrationStatus || 'CONFIRMED') === 'WAITING') return `2-WAITING`;
+          if (p.status === 'SOLD') return `1-SOLD-${String(p.soldPrice || 0).padStart(12, '0')}`;
+          if (p.status === 'UNSOLD') return `3-UNSOLD`;
+          return `0-CONFIRMED`;
+        };
+        cmp = statusRank(a).localeCompare(statusRank(b));
+      }
+      if (cmp !== 0) return cmp * dir;
+      return (a.orderIndex - b.orderIndex) * dir;
+    });
+  }, [filteredPlayers, playerSortKey, playerSortDir]);
+
+  // Compute waitlist position across all tournaments for badges
+  const waitlistPositionById = useMemo(() => {
+    const queue = rawPlayersQueue || [];
+    const map = new Map<string, number>();
+    tournaments.forEach((t) => {
+      const tStats = getTournamentCapacityStats(queue, t);
+      tStats.waitlistPositionMap.forEach((pos, id) => map.set(id, pos));
+    });
+    return map;
+  }, [tournaments, rawPlayersQueue]);
+
+  const selectedTournamentObj = useMemo(
+    () => (playerTournamentFilter !== 'ALL' ? tournaments.find((t) => t.id === playerTournamentFilter) || null : null),
+    [playerTournamentFilter, tournaments]
+  );
+
+  const selectedTournamentStats = useMemo(
+    () =>
+      selectedTournamentObj && rawPlayersQueue
+        ? getTournamentCapacityStats(rawPlayersQueue, selectedTournamentObj)
+        : null,
+    [rawPlayersQueue, selectedTournamentObj]
+  );
+
   if (!snapshot) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -1180,44 +1275,6 @@ export const AdminConsole: React.FC = () => {
     }
   };
 
-  // Filtered players catalogue (memoized so live bid deltas don't re-filter/re-sort 275+ rows)
-  const filteredPlayers = useMemo(() => {
-    return playersQueue.filter((p) => {
-      if (playerSearchQuery.trim()) {
-        const q = playerSearchQuery.toLowerCase();
-        const matchName = p.name.toLowerCase().includes(q);
-        const matchCountry = p.country.toLowerCase().includes(q);
-        const matchVillage = (p.villageName || p.city || '').toLowerCase().includes(q);
-        const matchRole = p.role.toLowerCase().includes(q);
-        const matchPhone = (p.contactNumber || '').toLowerCase().includes(q) || (p.alternateNumber || '').toLowerCase().includes(q);
-        if (!matchName && !matchCountry && !matchVillage && !matchRole && !matchPhone) return false;
-      }
-      if (playerRoleFilter !== 'ALL' && p.role !== playerRoleFilter) {
-        return false;
-      }
-      if (playerStatusFilter !== 'ALL') {
-        if (playerStatusFilter === 'UPCOMING' && p.status !== 'UPCOMING') return false;
-        if (playerStatusFilter === 'SOLD' && p.status !== 'SOLD') return false;
-        if (playerStatusFilter === 'UNSOLD' && p.status !== 'UNSOLD') return false;
-      }
-      if (playerTournamentFilter !== 'ALL') {
-        if (p.tournamentId !== playerTournamentFilter) return false;
-      }
-      if (playerRegStatusFilter !== 'ALL') {
-        const regStatus = p.registrationStatus || 'CONFIRMED';
-        if (regStatus !== playerRegStatusFilter) return false;
-      }
-      return true;
-    });
-  }, [
-    playersQueue,
-    playerSearchQuery,
-    playerRoleFilter,
-    playerStatusFilter,
-    playerTournamentFilter,
-    playerRegStatusFilter,
-  ]);
-
   const handleSortPlayers = (key: 'lot' | 'name' | 'role' | 'village' | 'status') => {
     if (playerSortKey === key) {
       setPlayerSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -1237,52 +1294,6 @@ export const AdminConsole: React.FC = () => {
       <ArrowDown className="w-3 h-3 text-amber-400 shrink-0" />
     );
   };
-
-  const sortedPlayers = useMemo(() => {
-    return [...filteredPlayers].sort((a, b) => {
-      const dir = playerSortDir === 'asc' ? 1 : -1;
-      let cmp = 0;
-      if (playerSortKey === 'lot') {
-        cmp = a.orderIndex - b.orderIndex;
-      } else if (playerSortKey === 'name') {
-        cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
-      } else if (playerSortKey === 'role') {
-        cmp = (a.role || '').localeCompare(b.role || '', undefined, { sensitivity: 'base' });
-      } else if (playerSortKey === 'village') {
-        const va = (a.villageName || a.city || a.country || '').trim();
-        const vb = (b.villageName || b.city || b.country || '').trim();
-        cmp = va.localeCompare(vb, undefined, { sensitivity: 'base' });
-      } else if (playerSortKey === 'status') {
-        const statusRank = (p: Player) => {
-          if ((p.registrationStatus || 'CONFIRMED') === 'WAITING') return `2-WAITING`;
-          if (p.status === 'SOLD') return `1-SOLD-${String(p.soldPrice || 0).padStart(12, '0')}`;
-          if (p.status === 'UNSOLD') return `3-UNSOLD`;
-          return `0-CONFIRMED`;
-        };
-        cmp = statusRank(a).localeCompare(statusRank(b));
-      }
-      if (cmp !== 0) return cmp * dir;
-      return (a.orderIndex - b.orderIndex) * dir;
-    });
-  }, [filteredPlayers, playerSortKey, playerSortDir]);
-
-  // Compute waitlist position across all tournaments for badges
-  const waitlistPositionById = useMemo(() => {
-    const map = new Map<string, number>();
-    tournaments.forEach((t) => {
-      const tStats = getTournamentCapacityStats(playersQueue, t);
-      tStats.waitlistPositionMap.forEach((pos, id) => map.set(id, pos));
-    });
-    return map;
-  }, [tournaments, playersQueue]);
-  const selectedTournamentObj = useMemo(
-    () => (playerTournamentFilter !== 'ALL' ? tournaments.find((t) => t.id === playerTournamentFilter) || null : null),
-    [playerTournamentFilter, tournaments]
-  );
-  const selectedTournamentStats = useMemo(
-    () => (selectedTournamentObj ? getTournamentCapacityStats(playersQueue, selectedTournamentObj) : null),
-    [playersQueue, selectedTournamentObj]
-  );
 
   const isRegistrationOpen = session.isRegistrationOpen !== false;
 
